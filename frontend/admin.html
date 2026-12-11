@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>Quản lý IP truy cập - Bike Sharing Dashboard</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script src="/admin.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1>Quản lý IP truy cập</h1>
+        <p class="subtitle">Lịch sử ghi nhận lượt mở trang dashboard.</p>
+      </div>
+      <div class="status-group">
+        <a class="btn btn-outline" href="/">Quay lại dashboard</a>
+        <form action="/admin/logout" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button class="btn btn-outline" type="submit">Đăng xuất</button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>Nhật ký truy cập</h2>
+          <p id="visit-summary" class="muted-text" role="status" aria-live="polite">Đang tải nhật ký...</p>
+        </div>
+        <button id="clear-visits" class="btn btn-danger" type="button">Xóa nhật ký</button>
+      </div>
+      <p id="visit-error" class="admin-error" role="alert" hidden></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Địa chỉ IP</th>
+              <th scope="col">Số lượt</th>
+              <th scope="col">Truy cập đầu</th>
+              <th scope="col">Truy cập gần nhất</th>
+            </tr>
+          </thead>
+          <tbody id="visitors-tbody">
+            <tr><td colspan="4" class="empty-cell">Đang tải...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted-text admin-privacy">
+        Nhật ký lưu địa chỉ IP và thời điểm mở dashboard. IP có thể là địa chỉ mạng dùng chung
+        hoặc IP của proxy; dữ liệu không xác định chính xác một cá nhân.
+      </p>
+    </section>
+  </main>
+</body>
+</html>

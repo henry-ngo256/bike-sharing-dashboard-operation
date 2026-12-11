@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đăng nhập quản trị - Bike Sharing Dashboard</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="container admin-container">
+    <section class="panel admin-login-panel">
+      <h1>Đăng nhập quản trị</h1>
+      {% if setup_required %}
+      <p class="admin-error" role="alert">
+        Chưa cấu hình tài khoản quản trị. Cần đặt <code>ADMIN_USERNAME</code>,
+        <code>ADMIN_PASSWORD</code> (ít nhất 12 ký tự) và <code>SECRET_KEY</code>
+        (ít nhất 32 ký tự), sau đó khởi động lại ứng dụng.
+      </p>
+      {% else %}
+      <p class="muted-text">Đăng nhập để xem nhật ký lượt truy cập và địa chỉ IP.</p>
+      {% if error %}<p class="admin-error" role="alert">{{ error }}</p>{% endif %}
+      <form class="admin-form" action="/admin/login" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <label for="username">Tên đăng nhập</label>
+        <input id="username" name="username" type="text" autocomplete="username" required />
+        <label for="password">Mật khẩu</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+        <button class="btn btn-primary" type="submit">Đăng nhập</button>
+      </form>
+      {% endif %}
+      <a href="/" class="admin-back-link">Quay lại dashboard</a>
+    </section>
+  </main>
+</body>
+</html>

@@ -5,5 +5,7 @@ __pycache__/
 
 /output/*
 !/output/.gitkeep
+/data/access_log.db*
+/outputS/visitor_access.sqlite3*
 /data/uploaded_*.csv
 *.tiff

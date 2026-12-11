@@ -183,6 +183,70 @@ body {
   background: #f8fafc;
 }
 
+.btn-danger {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border-color: #fecaca;
+}
+
+.btn-danger:hover {
+  background: #fecaca;
+}
+
+.admin-container {
+  max-width: 560px;
+}
+
+.admin-login-panel h1 {
+  margin-top: 0;
+  font-size: 1.35rem;
+}
+
+.admin-form {
+  display: grid;
+  gap: 10px;
+  margin: 20px 0;
+}
+
+.admin-form input {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font: inherit;
+}
+
+.admin-form button {
+  justify-self: start;
+  margin-top: 8px;
+}
+
+.admin-back-link {
+  color: var(--primary);
+}
+
+.admin-error {
+  color: var(--danger-text);
+}
+
+.admin-privacy,
+.visitor-privacy-notice {
+  margin: 18px 24px;
+  font-size: 0.85rem;
+}
+
+.visitor-privacy-notice {
+  text-align: center;
+}
+
+.status-group form {
+  margin: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
