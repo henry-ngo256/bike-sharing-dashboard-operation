@@ -2,6 +2,7 @@ services:
   - type: web
     name: bike-sharing-dashboard
     runtime: python
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn backend.app:app --bind 0.0.0.0:$PORT
     healthCheckPath: /api/health
