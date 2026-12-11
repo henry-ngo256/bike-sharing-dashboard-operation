@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 import traceback
+import os
 from pathlib import Path
 from typing import Any, cast
 
@@ -303,4 +304,8 @@ def download_error_log() -> Response | tuple[Response, int]:
 
 if __name__ == "__main__":
     _ensure_hourly_loaded()
-    app.run(host="127.0.0.1", port=5000, debug=True)
+    app.run(
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "5001")),
+        debug=os.environ.get("FLASK_DEBUG", "0") == "1",
+    )
