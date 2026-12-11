@@ -6,6 +6,8 @@ from typing import Any
 
 from backend.models import CrosscheckDayResult, DailyRecord, HourlyRecord
 
+TEMP_SCALE_CELSIUS: float = 41.0
+
 
 def _select_evenly_spaced_dates(dates: list[date], sample_days: int) -> list[date]:
     """Select up to sample_days dates evenly distributed across a sorted date list."""
@@ -28,7 +30,7 @@ def crosscheck_hourly_vs_daily(
     sample_days: int = 10,
     temp_tolerance: float = 0.05,
 ) -> dict[str, Any]:
-    """Cross-check aggregated hourly records against daily records across sampled dates."""
+    """Cross-check aggregated hourly records against daily records using normalized temp [0, 1]."""
     if sample_days < 1:
         raise ValueError(f"sample_days must be >= 1, got {sample_days}.")
 
@@ -48,6 +50,8 @@ def crosscheck_hourly_vs_daily(
             "passed_days": 0,
             "failed_days": 0,
             "all_passed": False,
+            "temp_unit": "normalized",
+            "temp_scale_celsius": TEMP_SCALE_CELSIUS,
             "temp_tolerance": temp_tolerance,
             "results": [],
         }
@@ -61,12 +65,17 @@ def crosscheck_hourly_vs_daily(
 
         hours_present = len(day_hours)
         hourly_cnt_sum = sum(r.cnt for r in day_hours)
+        hourly_cnt_mean = round(hourly_cnt_sum / hours_present, 2)
+        hourly_cnt_max = max(r.cnt for r in day_hours)
         hourly_casual_sum = sum(r.casual for r in day_hours)
         hourly_registered_sum = sum(r.registered for r in day_hours)
+
+        # Keep normalized [0, 1] values in backend storage & validation
         hourly_temp_mean = round(sum(r.temp for r in day_hours) / hours_present, 4)
+        daily_temp = round(daily.temp, 4)
 
         cnt_diff = hourly_cnt_sum - daily.cnt
-        temp_diff = round(abs(hourly_temp_mean - daily.temp), 4)
+        temp_diff = round(abs(hourly_temp_mean - daily_temp), 4)
 
         counts_match = (
             cnt_diff == 0
@@ -80,6 +89,8 @@ def crosscheck_hourly_vs_daily(
             CrosscheckDayResult(
                 dteday=current_date,
                 hours_present=hours_present,
+                hourly_cnt_mean=hourly_cnt_mean,
+                hourly_cnt_max=hourly_cnt_max,
                 hourly_cnt_sum=hourly_cnt_sum,
                 daily_cnt=daily.cnt,
                 cnt_diff=cnt_diff,
@@ -88,7 +99,7 @@ def crosscheck_hourly_vs_daily(
                 hourly_registered_sum=hourly_registered_sum,
                 daily_registered=daily.registered,
                 hourly_temp_mean=hourly_temp_mean,
-                daily_temp=round(daily.temp, 4),
+                daily_temp=daily_temp,
                 temp_diff=temp_diff,
                 is_complete_day=(hours_present == 24),
                 passed=passed,
@@ -105,6 +116,8 @@ def crosscheck_hourly_vs_daily(
         "passed_days": passed_days,
         "failed_days": failed_days,
         "all_passed": failed_days == 0,
+        "temp_unit": "normalized",
+        "temp_scale_celsius": TEMP_SCALE_CELSIUS,
         "temp_tolerance": temp_tolerance,
         "results": [item.to_dict() for item in results],
     }

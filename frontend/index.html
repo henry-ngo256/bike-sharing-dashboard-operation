@@ -3,189 +3,241 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bike Sharing Analytics Dashboard</title>
+  <title>Bike-Sharing Operations Dashboard</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Sidebar Navigation -->
-    <aside class="sidebar">
-      <div class="brand">
-        <span class="brand-icon" aria-hidden="true">🚲</span>
-        <div>
-          <h1>BikeShare</h1>
-          <p>UCI Analytics</p>
-        </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1>Bike-Sharing Operations Dashboard</h1>
+        <p class="subtitle">Hourly & daily demand patterns, rider segmentation, peak/low hours, and cross-check validation</p>
       </div>
-
-      <nav class="nav" aria-label="Dashboard sections">
-        <button class="nav-btn active" data-section="overview">Overview &amp; Stats</button>
-        <button class="nav-btn" data-section="charts">Matplotlib Charts</button>
-        <button class="nav-btn" data-section="crosscheck">10-Day Crosscheck</button>
-        <button class="nav-btn" data-section="validation">Validation Logs</button>
-      </nav>
-
-      <div class="sidebar-footer">
-        <span id="api-status" class="status-pill status-loading">Connecting...</span>
+      <div class="status-group">
+        <span id="dataset-badge" class="badge badge-neutral">Loading dataset...</span>
+        <a id="download-summary-btn" class="btn btn-outline" href="/api/report/summary" download>Download summary.txt</a>
+        <a id="download-errors-btn" class="btn btn-outline" href="/api/report/errors" download>Download error log</a>
       </div>
-    </aside>
-
-    <!-- Main Content -->
-    <main class="main-content">
-      <header class="topbar">
-        <div>
-          <h2 id="page-title">Overview &amp; NumPy Statistics</h2>
-          <p class="subtitle">UCI Bike Sharing Dataset (hour.csv &amp; day.csv)</p>
-        </div>
-        <button id="refresh-btn" class="btn-primary">Refresh Data</button>
-      </header>
-
-      <!-- Section 1: Overview & NumPy Analytics -->
-      <section id="section-overview" class="section active">
-        <div class="filter-bar card">
-          <div class="filter-group">
-            <label for="year-filter">Year</label>
-            <select id="year-filter">
-              <option value="all">All Years (2011–2012)</option>
-              <option value="0">2011</option>
-              <option value="1">2012</option>
-            </select>
-          </div>
-          <div class="filter-group">
-            <label for="season-filter">Season</label>
-            <select id="season-filter">
-              <option value="all">All Seasons</option>
-              <option value="1">Spring</option>
-              <option value="2">Summer</option>
-              <option value="3">Fall</option>
-              <option value="4">Winter</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="kpi-grid">
-          <article class="card kpi-card">
-            <span class="kpi-label">Total Rentals</span>
-            <strong id="kpi-total" class="kpi-value">--</strong>
-            <span class="kpi-meta">Combined casual &amp; registered</span>
-          </article>
-          <article class="card kpi-card">
-            <span class="kpi-label">Daily Average</span>
-            <strong id="kpi-daily-avg" class="kpi-value">--</strong>
-            <span class="kpi-meta">Rentals per day</span>
-          </article>
-          <article class="card kpi-card">
-            <span class="kpi-label">Peak Hour</span>
-            <strong id="kpi-peak-hour" class="kpi-value">--</strong>
-            <span class="kpi-meta">Highest hourly demand</span>
-          </article>
-          <article class="card kpi-card">
-            <span class="kpi-label">Registered Share</span>
-            <strong id="kpi-registered-pct" class="kpi-value">--</strong>
-            <span class="kpi-meta">Of total rides</span>
-          </article>
-        </div>
-
-        <div class="card table-card">
-          <div class="card-header">
-            <h3>NumPy Descriptive Statistics</h3>
-            <span class="badge">analyzer.py</span>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Metric</th>
-                  <th>Mean</th>
-                  <th>Std Dev</th>
-                  <th>Min</th>
-                  <th>Max</th>
-                </tr>
-              </thead>
-              <tbody id="stats-table-body"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- Section 2: Matplotlib Charts Gallery -->
-      <section id="section-charts" class="section">
-        <div class="section-intro">
-          <p>Exported Matplotlib figures from <code>outputs/</code> generated by <code>visualizer.py</code>. Click any chart to enlarge.</p>
-        </div>
-        <div id="charts-grid" class="charts-grid"></div>
-      </section>
-
-      <!-- Section 3: 10-Day Crosscheck -->
-      <section id="section-crosscheck" class="section">
-        <div class="card table-card">
-          <div class="card-header">
-            <div>
-              <h3>10-Day Integrity Crosscheck</h3>
-              <p class="card-sub">Comparing aggregated <code>hour.csv</code> counts against <code>day.csv</code></p>
-            </div>
-            <div id="crosscheck-summary" class="crosscheck-summary"></div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>hour.csv Sum</th>
-                  <th>day.csv Total</th>
-                  <th>Difference</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody id="crosscheck-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- Section 4: Data Validation & Error Logs -->
-      <section id="section-validation" class="section">
-        <div class="kpi-grid kpi-grid-3">
-          <article class="card kpi-card">
-            <span class="kpi-label">Total Records Scanned</span>
-            <strong id="val-total" class="kpi-value">--</strong>
-          </article>
-          <article class="card kpi-card">
-            <span class="kpi-label">Valid Records</span>
-            <strong id="val-valid" class="kpi-value text-success">--</strong>
-          </article>
-          <article class="card kpi-card">
-            <span class="kpi-label">Flagged / Error Rows</span>
-            <strong id="val-errors" class="kpi-value text-danger">--</strong>
-          </article>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <h3>Validation Log Output</h3>
-            <input
-              type="search"
-              id="log-search"
-              class="search-input"
-              placeholder="Filter logs by row, field, or message..."
-              aria-label="Filter validation logs"
-            />
-          </div>
-          <div id="log-list" class="log-viewer" role="log"></div>
-        </div>
-      </section>
-    </main>
-  </div>
-
-  <!-- Lightbox Modal for Charts -->
-  <div id="chart-modal" class="modal" aria-hidden="true" role="dialog">
-    <div class="modal-content">
-      <button id="modal-close" class="modal-close" aria-label="Close modal">&times;</button>
-      <img id="modal-img" src="" alt="Expanded chart preview" />
-      <p id="modal-caption"></p>
     </div>
-  </div>
+  </header>
 
-  <script src="app.js"></script>
+  <main class="container">
+    <section class="panel controls-panel">
+      <div class="panel-header">
+        <h2>Filters & Dataset Controls</h2>
+        <div class="action-row">
+          <label class="btn btn-secondary" for="csv-file-input">
+            Upload CSV
+            <input id="csv-file-input" type="file" accept=".csv" hidden />
+          </label>
+          <button id="reset-filters-btn" class="btn btn-outline" type="button">Reset</button>
+          <button id="run-analysis-btn" class="btn btn-primary" type="button">Run Analysis</button>
+        </div>
+      </div>
+
+      <form id="filter-form" class="filter-grid">
+        <div class="field">
+          <label for="season-select">Season</label>
+          <select id="season-select" name="season">
+            <option value="">All Seasons</option>
+            <option value="1">1 - Spring</option>
+            <option value="2">2 - Summer</option>
+            <option value="3">3 - Fall</option>
+            <option value="4">4 - Winter</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="month-select">Month</label>
+          <select id="month-select" name="month">
+            <option value="">All Months</option>
+            <option value="1">01 - Jan</option>
+            <option value="2">02 - Feb</option>
+            <option value="3">03 - Mar</option>
+            <option value="4">04 - Apr</option>
+            <option value="5">05 - May</option>
+            <option value="6">06 - Jun</option>
+            <option value="7">07 - Jul</option>
+            <option value="8">08 - Aug</option>
+            <option value="9">09 - Sep</option>
+            <option value="10">10 - Oct</option>
+            <option value="11">11 - Nov</option>
+            <option value="12">12 - Dec</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="workingday-select">Day Type</label>
+          <select id="workingday-select" name="workingday">
+            <option value="">All Days</option>
+            <option value="1">Working Day</option>
+            <option value="0">Weekend / Holiday</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="weather-select">Weather Situation</label>
+          <select id="weather-select" name="weathersit">
+            <option value="">All Weather</option>
+            <option value="1">1 - Clear / Partly Cloudy</option>
+            <option value="2">2 - Mist / Cloudy</option>
+            <option value="3">3 - Light Snow / Rain</option>
+            <option value="4">4 - Heavy Rain / Snow / Fog</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="hour-start-input">Start Hour (0-23)</label>
+          <input id="hour-start-input" name="hour_start" type="number" min="0" max="23" placeholder="0" />
+        </div>
+
+        <div class="field">
+          <label for="hour-end-input">End Hour (0-23)</label>
+          <input id="hour-end-input" name="hour_end" type="number" min="0" max="23" placeholder="23" />
+        </div>
+
+        <div class="field">
+          <label for="peak-pct-input">Peak Percentile (50-99)</label>
+          <input id="peak-pct-input" name="peak_percentile" type="number" min="50" max="99" step="1" value="80" />
+        </div>
+
+        <div class="field">
+          <label for="low-pct-input">Low Percentile (1-98)</label>
+          <input id="low-pct-input" name="low_percentile" type="number" min="1" max="98" step="1" value="20" />
+        </div>
+      </form>
+
+      <div id="feedback-banner" class="feedback hidden" role="status"></div>
+    </section>
+
+    <section class="kpi-grid" id="kpi-section">
+      <article class="kpi-card">
+        <span class="kpi-label">Filtered Records</span>
+        <strong id="kpi-records" class="kpi-value">0</strong>
+        <span id="kpi-total-sub" class="kpi-sub">of 0 total</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Mean Rentals / Hr</span>
+        <strong id="kpi-mean" class="kpi-value">0.00</strong>
+        <span id="kpi-median-sub" class="kpi-sub">Median: 0.00</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Registered Share</span>
+        <strong id="kpi-reg-pct" class="kpi-value">0.00%</strong>
+        <span id="kpi-reg-sub" class="kpi-sub">Casual: 0.00%</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Peak / Low Cutoffs</span>
+        <strong id="kpi-peak-cutoff" class="kpi-value">0.00</strong>
+        <span id="kpi-low-sub" class="kpi-sub">Low: 0.00 / hr</span>
+      </article>
+    </section>
+
+    <section class="split-grid">
+      <article class="panel">
+        <div class="panel-header">
+          <h2>Key Insights</h2>
+        </div>
+        <ul id="insights-list" class="bullet-list">
+          <li>Waiting for analysis output...</li>
+        </ul>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <h2>High-Demand Anomalies</h2>
+          <span id="anomaly-badge" class="badge badge-warning">0 hours</span>
+        </div>
+        <p id="anomaly-meta" class="muted-text">Threshold: 0.00 rentals/hour</p>
+        <div class="table-wrap compact">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Hour</th>
+                <th>Total</th>
+                <th>Registered</th>
+                <th>Casual</th>
+              </tr>
+            </thead>
+            <tbody id="anomalies-tbody">
+              <tr>
+                <td colspan="5" class="empty-cell">No anomaly samples loaded.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Demand Visualizations (5 Charts)</h2>
+        <span class="muted-text">Saved under <code>outputs/charts/</code></span>
+      </div>
+      <div class="charts-grid">
+        <figure class="chart-card">
+          <img id="chart-hourly_profile" src="/api/charts/hourly_profile.png" alt="Average Hourly Bike Demand" />
+          <figcaption>Hourly Demand Profile (Total, Registered, Casual)</figcaption>
+        </figure>
+        <figure class="chart-card">
+          <img id="chart-season_demand" src="/api/charts/season_demand.png" alt="Average Bike Demand by Season" />
+          <figcaption>Demand by Season</figcaption>
+        </figure>
+        <figure class="chart-card">
+          <img id="chart-weather_impact" src="/api/charts/weather_impact.png" alt="Impact of Weather Conditions on Demand" />
+          <figcaption>Weather Condition Impact</figcaption>
+        </figure>
+        <figure class="chart-card">
+          <img id="chart-workingday_split" src="/api/charts/workingday_split.png" alt="Casual vs. Registered Demand on Working Day vs. Weekend" />
+          <figcaption>Working Day vs. Weekend Rider Split</figcaption>
+        </figure>
+        <figure class="chart-card">
+          <img id="chart-top_hours" src="/api/charts/top_hours.png" alt="Top 5 Peak Rental Hours" />
+          <figcaption>Top 5 Peak Rental Hours vs. Overall Mean</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>Cross-Check Table (<code>hour.csv</code> vs. <code>day.csv</code>)</h2>
+          <p id="crosscheck-summary" class="muted-text">Sampled dates comparison across hourly sums and daily totals</p>
+        </div>
+        <div class="action-row">
+          <input id="crosscheck-days-input" class="inline-num" type="number" min="1" max="365" value="10" aria-label="Sample days" />
+          <button id="refresh-crosscheck-btn" class="btn btn-secondary" type="button">Refresh Cross-Check</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Hours</th>
+              <th>Hourly Avg / Peak</th>
+              <th>Hourly Sum (cnt)</th>
+              <th>Daily Total (cnt)</th>
+              <th>Cnt Diff</th>
+              <th>Hourly Avg Temp (°C)</th>
+              <th>Daily Temp (°C)</th>
+              <th>Temp Diff (°C)</th>
+              <th>Casual & Reg</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="crosscheck-tbody">
+            <tr>
+              <td colspan="11" class="empty-cell">Loading cross-check table...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js" defer></script>
 </body>
 </html>

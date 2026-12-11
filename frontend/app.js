@@ -1,312 +1,400 @@
-// Point to your Flask backend URL if serving frontend separately (e.g., 'http://127.0.0.1:5000')
-const API_BASE = "";
+(() => {
+  "use strict";
 
-const SECTION_TITLES = {
-  overview: "Overview & NumPy Statistics",
-  charts: "Matplotlib Visualizations",
-  crosscheck: "10-Day Data Crosscheck",
-  validation: "CSV Validation & Error Logs",
-};
+  const DEFAULT_TEMP_SCALE_CELSIUS = 41.0;
 
-// Realistic fallback data modeled on the UCI Bike Sharing dataset
-const MOCK_DATA = {
-  summary: {
-    total_rentals: 3292679,
-    daily_avg: 4504.3,
-    peak_hour: "17:00",
-    registered_pct: 81.2,
-    stats: [
-      { metric: "Daily Rentals (cnt)", mean: 4504.35, std: 1937.21, min: 22, max: 8714 },
-      { metric: "Hourly Rentals (cnt)", mean: 189.46, std: 181.39, min: 1, max: 977 },
-      { metric: "Casual Users (daily)", mean: 848.18, std: 686.62, min: 2, max: 3410 },
-      { metric: "Registered Users (daily)", mean: 3656.17, std: 1560.26, min: 20, max: 6946 },
-      { metric: "Normalized Temp (temp)", mean: 0.50, std: 0.18, min: 0.06, max: 0.86 },
-    ],
-  },
-  charts: [
-    {
-      title: "Hourly Rental Demand Profile",
-      description: "Average bike rentals across 24 hours comparing working days vs. weekends.",
-      url: "/outputs/hourly_trend.png",
-    },
-    {
-      title: "Seasonal & Monthly Distribution",
-      description: "Monthly total rentals segmented across Spring, Summer, Fall, and Winter.",
-      url: "/outputs/seasonal_trend.png",
-    },
-    {
-      title: "Weather Condition Impact",
-      description: "Rental volume comparison across clear, misty, and light snow/rain conditions.",
-      url: "/outputs/weather_impact.png",
-    },
-    {
-      title: "Casual vs. Registered Riders",
-      description: "Proportion and trend comparison between casual riders and registered members.",
-      url: "/outputs/user_type_comparison.png",
-    },
-  ],
-  crosscheck: [
-    { date: "2011-01-01", hour_sum: 985, day_total: 985, diff: 0, match: true },
-    { date: "2011-03-15", hour_sum: 2046, day_total: 2046, diff: 0, match: true },
-    { date: "2011-06-10", hour_sum: 4844, day_total: 4844, diff: 0, match: true },
-    { date: "2011-09-20", hour_sum: 4484, day_total: 4484, diff: 0, match: true },
-    { date: "2011-12-05", hour_sum: 3940, day_total: 3940, diff: 0, match: true },
-    { date: "2012-02-14", hour_sum: 3422, day_total: 3422, diff: 0, match: true },
-    { date: "2012-05-01", hour_sum: 5740, day_total: 5740, diff: 0, match: true },
-    { date: "2012-07-04", hour_sum: 7403, day_total: 7403, diff: 0, match: true },
-    { date: "2012-10-29", hour_sum: 22, day_total: 22, diff: 0, match: true },
-    { date: "2012-12-31", hour_sum: 2729, day_total: 2729, diff: 0, match: true },
-  ],
-  validation: {
-    total_rows: 18110,
-    valid_rows: 18107,
-    error_rows: 3,
-    logs: [
-      { level: "ERROR", message: "[hour.csv | Row 412] Missing value in column 'hum' — skipped." },
-      { level: "ERROR", message: "[hour.csv | Row 2891] Negative count detected: cnt=-5 — moved to error log." },
-      { level: "WARNING", message: "[day.csv | Row 668] Extreme weather anomaly (Hurricane Sandy, cnt=22) — retained with flag." },
-    ],
-  },
-};
-
-let currentLogs = [];
-let usingLiveApi = false;
-
-// --- Helpers ---
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function formatNumber(val, decimals = 0) {
-  if (val === null || val === undefined || Number.isNaN(Number(val))) return "--";
-  return Number(val).toLocaleString("en-US", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
-}
-
-function setStatusBadge(isLive) {
-  usingLiveApi = isLive;
-  const badge = document.getElementById("api-status");
-  badge.className = `status-pill ${isLive ? "status-live" : "status-demo"}`;
-  badge.textContent = isLive ? "Flask API Connected" : "Demo Mode (Mock Data)";
-}
-
-async function fetchJson(endpoint, fallback) {
-  try {
-    const res = await fetch(`${API_BASE}${endpoint}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    setStatusBadge(true);
-    return data;
-  } catch {
-    setStatusBadge(false);
-    return fallback;
-  }
-}
-
-// --- Renderers ---
-function renderOverview(data) {
-  document.getElementById("kpi-total").textContent = formatNumber(data.total_rentals);
-  document.getElementById("kpi-daily-avg").textContent = formatNumber(data.daily_avg, 1);
-  document.getElementById("kpi-peak-hour").textContent = data.peak_hour ?? "--";
-  document.getElementById("kpi-registered-pct").textContent =
-    data.registered_pct != null ? `${Number(data.registered_pct).toFixed(1)}%` : "--";
-
-  const tbody = document.getElementById("stats-table-body");
-  tbody.innerHTML = (data.stats || [])
-    .map(
-      (row) => `
-      <tr>
-        <td><strong>${escapeHtml(row.metric)}</strong></td>
-        <td>${formatNumber(row.mean, 2)}</td>
-        <td>${formatNumber(row.std, 2)}</td>
-        <td>${formatNumber(row.min, 2)}</td>
-        <td>${formatNumber(row.max, 2)}</td>
-      </tr>`
-    )
-    .join("");
-}
-
-function renderCharts(charts) {
-  const grid = document.getElementById("charts-grid");
-  grid.innerHTML = "";
-
-  charts.forEach((chart) => {
-    const card = document.createElement("article");
-    card.className = "card chart-card";
-
-    const imgWrap = document.createElement("div");
-    imgWrap.className = "chart-img-wrap";
-
-    const img = document.createElement("img");
-    img.src = `${API_BASE}${chart.url}`;
-    img.alt = chart.title;
-
-    img.onerror = () => {
-      imgWrap.innerHTML = `
-        <div class="chart-placeholder">
-          <strong>Chart image not found</strong><br />
-          Run <code>visualizer.py</code> to generate <code>${escapeHtml(chart.url)}</code>
-        </div>`;
-      imgWrap.style.cursor = "default";
-    };
-
-    img.addEventListener("click", () => openModal(img.src, `${chart.title} — ${chart.description}`));
-    imgWrap.appendChild(img);
-
-    card.innerHTML = `
-      <div>
-        <h3>${escapeHtml(chart.title)}</h3>
-        <p>${escapeHtml(chart.description)}</p>
-      </div>
-    `;
-    card.appendChild(imgWrap);
-    grid.appendChild(card);
-  });
-}
-
-function renderCrosscheck(rows) {
-  const passed = rows.filter((r) => r.match).length;
-  const summaryEl = document.getElementById("crosscheck-summary");
-  summaryEl.innerHTML = `
-    <span class="badge ${passed === rows.length ? "badge-pass" : "badge-fail"}">
-      ${passed} / ${rows.length} Days Matched
-    </span>
-  `;
-
-  const tbody = document.getElementById("crosscheck-tbody");
-  tbody.innerHTML = rows
-    .map(
-      (row) => `
-      <tr>
-        <td>${escapeHtml(row.date)}</td>
-        <td>${formatNumber(row.hour_sum)}</td>
-        <td>${formatNumber(row.day_total)}</td>
-        <td>${formatNumber(row.diff)}</td>
-        <td>
-          <span class="badge ${row.match ? "badge-pass" : "badge-fail"}">
-            ${row.match ? "MATCH" : "MISMATCH"}
-          </span>
-        </td>
-      </tr>`
-    )
-    .join("");
-}
-
-function renderValidation(data) {
-  document.getElementById("val-total").textContent = formatNumber(data.total_rows);
-  document.getElementById("val-valid").textContent = formatNumber(data.valid_rows);
-  document.getElementById("val-errors").textContent = formatNumber(data.error_rows);
-
-  currentLogs = data.logs || [];
-  renderLogList(currentLogs);
-}
-
-function renderLogList(logs) {
-  const container = document.getElementById("log-list");
-  if (!logs.length) {
-    container.innerHTML = `<div class="log-empty">No matching validation log entries found.</div>`;
-    return;
-  }
-
-  container.innerHTML = logs
-    .map((entry) => {
-      const text = typeof entry === "string" ? entry : `[${entry.level}] ${entry.message}`;
-      const isError = typeof entry !== "string" && entry.level === "ERROR";
-      return `<div class="log-line ${isError ? "error" : ""}">${escapeHtml(text)}</div>`;
-    })
-    .join("");
-}
-
-// --- Modal Controls ---
-function openModal(src, caption) {
-  const modal = document.getElementById("chart-modal");
-  document.getElementById("modal-img").src = src;
-  document.getElementById("modal-caption").textContent = caption;
-  modal.classList.add("open");
-  modal.setAttribute("aria-hidden", "false");
-}
-
-function closeModal() {
-  const modal = document.getElementById("chart-modal");
-  modal.classList.remove("open");
-  modal.setAttribute("aria-hidden", "true");
-}
-
-// --- Data Loading ---
-async function loadSummary() {
-  const year = document.getElementById("year-filter").value;
-  const season = document.getElementById("season-filter").value;
-  const params = new URLSearchParams({ year, season });
-
-  // Scale mock KPIs slightly when filtering in Demo Mode so filters feel responsive
-  const scale = (year === "all" ? 1 : 0.5) * (season === "all" ? 1 : 0.25);
-  const scaledFallback = {
-    ...MOCK_DATA.summary,
-    total_rentals: Math.round(MOCK_DATA.summary.total_rentals * scale),
+  const MONTH_LABELS = {
+    1: "01 - Jan",
+    2: "02 - Feb",
+    3: "03 - Mar",
+    4: "04 - Apr",
+    5: "05 - May",
+    6: "06 - Jun",
+    7: "07 - Jul",
+    8: "08 - Aug",
+    9: "09 - Sep",
+    10: "10 - Oct",
+    11: "11 - Nov",
+    12: "12 - Dec",
   };
 
-  const data = await fetchJson(`/api/summary?${params.toString()}`, scaledFallback);
-  renderOverview(data);
-}
+  const SEASON_MONTHS = {
+    1: [1, 2, 3],
+    2: [4, 5, 6],
+    3: [7, 8, 9],
+    4: [10, 11, 12],
+  };
 
-async function loadAllData() {
-  await loadSummary();
+  const elements = {
+    datasetBadge: document.getElementById("dataset-badge"),
+    feedbackBanner: document.getElementById("feedback-banner"),
+    filterForm: document.getElementById("filter-form"),
+    runAnalysisBtn: document.getElementById("run-analysis-btn"),
+    resetFiltersBtn: document.getElementById("reset-filters-btn"),
+    csvFileInput: document.getElementById("csv-file-input"),
+    seasonSelect: document.getElementById("season-select"),
+    monthSelect: document.getElementById("month-select"),
+    workingdaySelect: document.getElementById("workingday-select"),
+    weatherSelect: document.getElementById("weather-select"),
+    hourStartInput: document.getElementById("hour-start-input"),
+    hourEndInput: document.getElementById("hour-end-input"),
+    peakPctInput: document.getElementById("peak-pct-input"),
+    lowPctInput: document.getElementById("low-pct-input"),
+    kpiRecords: document.getElementById("kpi-records"),
+    kpiTotalSub: document.getElementById("kpi-total-sub"),
+    kpiMean: document.getElementById("kpi-mean"),
+    kpiMedianSub: document.getElementById("kpi-median-sub"),
+    kpiRegPct: document.getElementById("kpi-reg-pct"),
+    kpiRegSub: document.getElementById("kpi-reg-sub"),
+    kpiPeakCutoff: document.getElementById("kpi-peak-cutoff"),
+    kpiLowSub: document.getElementById("kpi-low-sub"),
+    insightsList: document.getElementById("insights-list"),
+    anomalyBadge: document.getElementById("anomaly-badge"),
+    anomalyMeta: document.getElementById("anomaly-meta"),
+    anomaliesTbody: document.getElementById("anomalies-tbody"),
+    crosscheckDaysInput: document.getElementById("crosscheck-days-input"),
+    refreshCrosscheckBtn: document.getElementById("refresh-crosscheck-btn"),
+    crosscheckSummary: document.getElementById("crosscheck-summary"),
+    crosscheckTbody: document.getElementById("crosscheck-tbody"),
+  };
 
-  const [charts, crosscheck, validation] = await Promise.all([
-    fetchJson("/api/charts", MOCK_DATA.charts),
-    fetchJson("/api/crosscheck", MOCK_DATA.crosscheck),
-    fetchJson("/api/validation-logs", MOCK_DATA.validation),
-  ]);
+  function showFeedback(message, isError = false) {
+    if (!elements.feedbackBanner) return;
+    elements.feedbackBanner.textContent = message;
+    elements.feedbackBanner.classList.remove("hidden", "info", "error");
+    elements.feedbackBanner.classList.add(isError ? "error" : "info");
+  }
 
-  renderCharts(charts);
-  renderCrosscheck(crosscheck);
-  renderValidation(validation);
-}
+  function hideFeedback() {
+    if (!elements.feedbackBanner) return;
+    elements.feedbackBanner.classList.add("hidden");
+  }
 
-// --- Event Listeners ---
-document.addEventListener("DOMContentLoaded", () => {
-  // Navigation tabs
-  document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const target = btn.dataset.section;
-      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".section").forEach((s) => s.classList.remove("active"));
+  function formatInt(value) {
+    const num = Number(value);
+    return Number.isFinite(num) ? Math.round(num).toLocaleString("en-US") : "0";
+  }
 
-      btn.classList.add("active");
-      document.getElementById(`section-${target}`).classList.add("active");
-      document.getElementById("page-title").textContent = SECTION_TITLES[target];
-    });
+  function formatFloat(value, digits = 2) {
+    const num = Number(value);
+    return Number.isFinite(num) ? num.toFixed(digits) : (0).toFixed(digits);
+  }
+
+  function optionalNumber(raw) {
+    if (raw === null || raw === undefined) return null;
+    const trimmed = String(raw).trim();
+    if (trimmed === "") return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  function syncMonthOptionsWithSeason() {
+    const seasonEl = elements.seasonSelect;
+    const monthEl = elements.monthSelect;
+    if (!(seasonEl instanceof HTMLSelectElement) || !(monthEl instanceof HTMLSelectElement)) {
+      return;
+    }
+
+    const seasonNum = optionalNumber(seasonEl.value);
+    const prevMonth = optionalNumber(monthEl.value);
+    const allowedMonths =
+      seasonNum !== null && Object.prototype.hasOwnProperty.call(SEASON_MONTHS, seasonNum)
+        ? SEASON_MONTHS[seasonNum]
+        : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+    monthEl.innerHTML = "";
+
+    const allOpt = document.createElement("option");
+    allOpt.value = "";
+    allOpt.textContent = seasonNum !== null ? "All Months in Season" : "All Months";
+    monthEl.appendChild(allOpt);
+
+    for (const m of allowedMonths) {
+      const opt = document.createElement("option");
+      opt.value = String(m);
+      opt.textContent = MONTH_LABELS[m];
+      monthEl.appendChild(opt);
+    }
+
+    if (prevMonth !== null && allowedMonths.includes(prevMonth)) {
+      monthEl.value = String(prevMonth);
+    } else {
+      monthEl.value = "";
+    }
+  }
+
+  function collectPayload() {
+    return {
+      season: optionalNumber(elements.seasonSelect?.value),
+      month: optionalNumber(elements.monthSelect?.value),
+      workingday: optionalNumber(elements.workingdaySelect?.value),
+      weathersit: optionalNumber(elements.weatherSelect?.value),
+      hour_start: optionalNumber(elements.hourStartInput?.value),
+      hour_end: optionalNumber(elements.hourEndInput?.value),
+      peak_percentile: optionalNumber(elements.peakPctInput?.value) ?? 80.0,
+      low_percentile: optionalNumber(elements.lowPctInput?.value) ?? 20.0,
+    };
+  }
+
+  function updateCharts(chartsMap) {
+    const chartKeys = [
+      "hourly_profile",
+      "season_demand",
+      "weather_impact",
+      "workingday_split",
+      "top_hours",
+    ];
+    const cacheBuster = `t=${Date.now()}`;
+    for (const key of chartKeys) {
+      const img = document.getElementById(`chart-${key}`);
+      if (!(img instanceof HTMLImageElement)) continue;
+      const baseUrl =
+        chartsMap && typeof chartsMap[key] === "string"
+          ? chartsMap[key]
+          : `/api/charts/${key}.png`;
+      const sep = baseUrl.includes("?") ? "&" : "?";
+      img.src = `${baseUrl}${sep}${cacheBuster}`;
+    }
+  }
+
+  function renderAnalysis(data) {
+    const overall = data.overall || {};
+    const userSplit = data.user_split || {};
+    const anomalies = data.anomalies || {};
+    const insights = Array.isArray(data.insights) ? data.insights : [];
+    const samples = Array.isArray(anomalies.samples) ? anomalies.samples : [];
+
+    if (elements.datasetBadge) {
+      const source = data.source || "hour.csv";
+      const issuesCount = Number(data.validation_issues_count || 0);
+      elements.datasetBadge.textContent = `${source} · ${formatInt(data.record_count)} rows · ${issuesCount} log issues`;
+      elements.datasetBadge.className = "badge badge-success";
+    }
+
+    if (elements.kpiRecords) elements.kpiRecords.textContent = formatInt(data.record_count);
+    if (elements.kpiTotalSub) elements.kpiTotalSub.textContent = `of ${formatInt(data.total_records)} total`;
+    if (elements.kpiMean) elements.kpiMean.textContent = formatFloat(overall.mean, 2);
+    if (elements.kpiMedianSub) elements.kpiMedianSub.textContent = `Median: ${formatFloat(overall.median, 2)}`;
+    if (elements.kpiRegPct) elements.kpiRegPct.textContent = `${formatFloat(userSplit.registered_pct, 2)}%`;
+    if (elements.kpiRegSub) elements.kpiRegSub.textContent = `Casual: ${formatFloat(userSplit.casual_pct, 2)}%`;
+    if (elements.kpiPeakCutoff) elements.kpiPeakCutoff.textContent = formatFloat(data.peak_cutoff, 2);
+    if (elements.kpiLowSub) elements.kpiLowSub.textContent = `Low: ${formatFloat(data.low_cutoff, 2)} / hr`;
+
+    if (elements.insightsList) {
+      elements.insightsList.innerHTML = "";
+      if (insights.length === 0) {
+        const li = document.createElement("li");
+        li.textContent = data.message || "No insights available.";
+        elements.insightsList.appendChild(li);
+      } else {
+        for (const text of insights) {
+          const li = document.createElement("li");
+          li.textContent = String(text);
+          elements.insightsList.appendChild(li);
+        }
+      }
+    }
+
+    if (elements.anomalyBadge) {
+      elements.anomalyBadge.textContent = `${formatInt(anomalies.count)} hours (${formatFloat(anomalies.pct, 2)}%)`;
+    }
+    if (elements.anomalyMeta) {
+      elements.anomalyMeta.textContent = `Threshold: ${formatFloat(anomalies.threshold, 2)} rentals/hour`;
+    }
+
+    if (elements.anomaliesTbody) {
+      elements.anomaliesTbody.innerHTML = "";
+      if (samples.length === 0) {
+        elements.anomaliesTbody.innerHTML =
+          `<tr><td colspan="5" class="empty-cell">No anomaly hours above threshold.</td></tr>`;
+      } else {
+        for (const row of samples) {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${row.dteday ?? ""}</td>
+            <td>${String(row.hr ?? 0).padStart(2, "0")}:00</td>
+            <td>${formatInt(row.cnt)}</td>
+            <td>${formatInt(row.registered)}</td>
+            <td>${formatInt(row.casual)}</td>
+          `;
+          elements.anomaliesTbody.appendChild(tr);
+        }
+      }
+    }
+
+    updateCharts(data.charts);
+  }
+
+function toCelsius(normalizedValue, scale = DEFAULT_TEMP_SCALE_CELSIUS) {
+    const num = Number(normalizedValue);
+    return Number.isFinite(num) ? num * scale : 0;
+  }
+
+  function renderCrosscheck(report) {
+    const rows = Array.isArray(report.results) ? report.results : [];
+    const tempScale = Number(report.temp_scale_celsius) || DEFAULT_TEMP_SCALE_CELSIUS;
+    const rawTol = Number(report.temp_tolerance ?? 0.05);
+    const tolCelsius = toCelsius(rawTol, tempScale);
+
+    if (elements.crosscheckSummary) {
+      const checked = Number(report.days_checked || 0);
+      const passed = Number(report.passed_days || 0);
+      const failed = Number(report.failed_days || 0);
+      elements.crosscheckSummary.textContent =
+        `Checked ${checked} dates · Passed: ${passed} · Failed: ${failed} · ` +
+        `Temp tolerance: ${formatFloat(tolCelsius, 2)}°C (backend normalized: ${formatFloat(rawTol, 2)})`;
+    }
+
+    if (!elements.crosscheckTbody) return;
+    elements.crosscheckTbody.innerHTML = "";
+
+    if (rows.length === 0) {
+      elements.crosscheckTbody.innerHTML =
+        `<tr><td colspan="11" class="empty-cell">${report.message || "No cross-check rows available."}</td></tr>`;
+      return;
+    }
+
+    for (const row of rows) {
+      const passed = Boolean(row.passed);
+      const diffVal = Number(row.cnt_diff || 0);
+      const diffSign = diffVal > 0 ? `+${formatInt(diffVal)}` : formatInt(diffVal);
+
+      const hourlyTempC = toCelsius(row.hourly_temp_mean, tempScale);
+      const dailyTempC = toCelsius(row.daily_temp, tempScale);
+      const tempDiffC = toCelsius(row.temp_diff, tempScale);
+
+      const casualMatch = Number(row.hourly_casual_sum) === Number(row.daily_casual);
+      const regMatch = Number(row.hourly_registered_sum) === Number(row.daily_registered);
+      const splitMatched = casualMatch && regMatch;
+      const splitTooltip =
+        `Casual: ${formatInt(row.hourly_casual_sum)} vs ${formatInt(row.daily_casual)} | ` +
+        `Registered: ${formatInt(row.hourly_registered_sum)} vs ${formatInt(row.daily_registered)}`;
+
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${row.dteday ?? ""}</td>
+        <td>${formatInt(row.hours_present)}/24</td>
+        <td>${formatFloat(row.hourly_cnt_mean, 1)} / ${formatInt(row.hourly_cnt_max)}</td>
+        <td>${formatInt(row.hourly_cnt_sum)}</td>
+        <td>${formatInt(row.daily_cnt)}</td>
+        <td>${diffSign}</td>
+        <td title="Backend normalized: ${formatFloat(row.hourly_temp_mean, 4)}">${formatFloat(hourlyTempC, 2)}°C</td>
+        <td title="Backend normalized: ${formatFloat(row.daily_temp, 4)}">${formatFloat(dailyTempC, 2)}°C</td>
+        <td title="Backend normalized diff: ${formatFloat(row.temp_diff, 4)}">${formatFloat(tempDiffC, 2)}°C</td>
+        <td title="${splitTooltip}">
+          <span class="badge ${splitMatched ? "badge-success" : "badge-danger"}">
+            ${splitMatched ? "Exact Match" : "Mismatch"}
+          </span>
+        </td>
+        <td>
+          <span class="badge ${passed ? "badge-success" : "badge-danger"}">
+            ${passed ? "PASS" : "FAIL"}
+          </span>
+        </td>
+      `;
+      elements.crosscheckTbody.appendChild(tr);
+    }
+  }
+
+  async function runAnalysisRequest() {
+    hideFeedback();
+    if (elements.runAnalysisBtn) elements.runAnalysisBtn.disabled = true;
+    try {
+      const response = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(collectPayload()),
+      });
+      const data = await response.json();
+      if (!response.ok || data.status === "error") {
+        throw new Error(data.message || "Failed to analyze dataset.");
+      }
+      renderAnalysis(data);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showFeedback(msg, true);
+    } finally {
+      if (elements.runAnalysisBtn) elements.runAnalysisBtn.disabled = false;
+    }
+  }
+
+  async function loadCrosscheckRequest() {
+    const rawDays = optionalNumber(elements.crosscheckDaysInput?.value);
+    const days = rawDays !== null ? Math.max(1, Math.min(365, Math.round(rawDays))) : 10;
+    if (elements.crosscheckDaysInput) {
+      elements.crosscheckDaysInput.value = String(days);
+    }
+
+    try {
+      const response = await fetch(`/api/crosscheck?days=${days}`);
+      const report = await response.json();
+      if (!response.ok || report.status === "error") {
+        throw new Error(report.message || "Failed to load cross-check data.");
+      }
+      renderCrosscheck(report);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showFeedback(msg, true);
+    }
+  }
+
+  async function handleFileUpload(event) {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.files || input.files.length === 0) {
+      return;
+    }
+    const file = input.files[0];
+    const formData = new FormData();
+    formData.append("file", file);
+
+    hideFeedback();
+    try {
+      const response = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await response.json();
+      if (!response.ok || data.status === "error") {
+        throw new Error(data.message || "CSV upload failed.");
+      }
+      showFeedback(
+        `Loaded '${data.source}' (${formatInt(data.record_count)} valid rows, ${formatInt(data.validation_issues_count)} logged issues).`,
+        false
+      );
+      await runAnalysisRequest();
+      await loadCrosscheckRequest();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showFeedback(msg, true);
+    } finally {
+      input.value = "";
+    }
+  }
+
+  function resetFilters() {
+    if (elements.filterForm instanceof HTMLFormElement) {
+      elements.filterForm.reset();
+    }
+    if (elements.peakPctInput instanceof HTMLInputElement) elements.peakPctInput.value = "80";
+    if (elements.lowPctInput instanceof HTMLInputElement) elements.lowPctInput.value = "20";
+    syncMonthOptionsWithSeason();
+    hideFeedback();
+    runAnalysisRequest();
+  }
+
+  elements.seasonSelect?.addEventListener("change", syncMonthOptionsWithSeason);
+  elements.filterForm?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    runAnalysisRequest();
   });
+  elements.runAnalysisBtn?.addEventListener("click", runAnalysisRequest);
+  elements.resetFiltersBtn?.addEventListener("click", resetFilters);
+  elements.csvFileInput?.addEventListener("change", handleFileUpload);
+  elements.refreshCrosscheckBtn?.addEventListener("click", loadCrosscheckRequest);
 
-  // Filters & refresh
-  document.getElementById("year-filter").addEventListener("change", loadSummary);
-  document.getElementById("season-filter").addEventListener("change", loadSummary);
-  document.getElementById("refresh-btn").addEventListener("click", loadAllData);
-
-  // Log search filter
-  document.getElementById("log-search").addEventListener("input", (e) => {
-    const q = e.target.value.trim().toLowerCase();
-    const filtered = currentLogs.filter((entry) => {
-      const text = typeof entry === "string" ? entry : `${entry.level} ${entry.message}`;
-      return text.toLowerCase().includes(q);
-    });
-    renderLogList(filtered);
+  document.addEventListener("DOMContentLoaded", async () => {
+    syncMonthOptionsWithSeason();
+    await runAnalysisRequest();
+    await loadCrosscheckRequest();
   });
-
-  // Modal closing
-  document.getElementById("modal-close").addEventListener("click", closeModal);
-  document.getElementById("chart-modal").addEventListener("click", (e) => {
-    if (e.target.id === "chart-modal") closeModal();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeModal();
-  });
-
-  loadAllData();
-});
+})();

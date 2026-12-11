@@ -22,11 +22,11 @@ from backend.validator import (
 from backend.visualizer import generate_all_charts
 
 DATA_DIR = ROOT_DIR / "data"
-OUTPUT_DIR = ROOT_DIR / "output"
-CHARTS_DIR = OUTPUT_DIR / "charts"
+OUTPUTS_DIR = ROOT_DIR / "outputS"
+CHARTS_DIR = OUTPUTS_DIR / "charts"
 FRONTEND_DIR = ROOT_DIR / "frontend"
-ERROR_LOG_PATH = OUTPUT_DIR / "validation_errors.log"
-SUMMARY_PATH = OUTPUT_DIR / "summary.txt"
+ERROR_LOG_PATH = OUTPUTS_DIR / "validation_errors.log"
+SUMMARY_PATH = OUTPUTS_DIR / "summary.txt"
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 CHARTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -202,10 +202,11 @@ def analyze() -> Response | tuple[Response, int]:
         _last_analysis = analysis
 
         return jsonify(analysis)
+    except ValueError as exc:
+        return jsonify({"status": "error", "message": str(exc)}), 400
     except Exception as exc:
         traceback.print_exc()
         return jsonify({"status": "error", "message": str(exc)}), 500
-
 
 @app.route("/api/crosscheck", methods=["GET"])
 def crosscheck() -> Response | tuple[Response, int]:
@@ -289,7 +290,7 @@ def download_summary() -> Response | tuple[Response, int]:
     """Download the generated text summary report."""
     if not SUMMARY_PATH.exists():
         return jsonify({"status": "error", "message": "Summary report not generated yet."}), 404
-    return send_from_directory(str(OUTPUT_DIR), SUMMARY_PATH.name, as_attachment=True)
+    return send_from_directory(str(OUTPUTS_DIR), SUMMARY_PATH.name, as_attachment=True)
 
 
 @app.route("/api/report/errors", methods=["GET"])
@@ -297,7 +298,7 @@ def download_error_log() -> Response | tuple[Response, int]:
     """Download the validation error log."""
     if not ERROR_LOG_PATH.exists():
         return jsonify({"status": "error", "message": "Validation error log not generated yet."}), 404
-    return send_from_directory(str(OUTPUT_DIR), ERROR_LOG_PATH.name, as_attachment=True)
+    return send_from_directory(str(OUTPUTS_DIR), ERROR_LOG_PATH.name, as_attachment=True)
 
 
 if __name__ == "__main__":

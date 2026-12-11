@@ -4,6 +4,13 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+SEASON_MONTHS: dict[int, tuple[int, ...]] = {
+    1: (1, 2, 3),     # Spring
+    2: (4, 5, 6),     # Summer
+    3: (7, 8, 9),     # Fall
+    4: (10, 11, 12),  # Winter
+}
+
 
 @dataclass(slots=True)
 class HourlyRecord:
@@ -67,6 +74,8 @@ class ValidationIssue:
 class CrosscheckDayResult:
     dteday: date
     hours_present: int
+    hourly_cnt_mean: float
+    hourly_cnt_max: int
     hourly_cnt_sum: int
     daily_cnt: int
     cnt_diff: int
@@ -85,6 +94,8 @@ class CrosscheckDayResult:
         return {
             "dteday": self.dteday.isoformat(),
             "hours_present": self.hours_present,
+            "hourly_cnt_mean": self.hourly_cnt_mean,
+            "hourly_cnt_max": self.hourly_cnt_max,
             "hourly_cnt_sum": self.hourly_cnt_sum,
             "daily_cnt": self.daily_cnt,
             "cnt_diff": self.cnt_diff,
@@ -113,10 +124,18 @@ class AnalysisConfig:
 
     def validate(self) -> None:
         """Validate filter and threshold parameters."""
-        if self.season is not None and self.season not in {1, 2, 3, 4}:
+        if self.season is not None and self.season not in SEASON_MONTHS:
             raise ValueError(f"Invalid season value: {self.season}. Must be between 1 and 4.")
         if self.month is not None and not (1 <= self.month <= 12):
             raise ValueError(f"Invalid month value: {self.month}. Must be between 1 and 12.")
+        if self.season is not None and self.month is not None:
+            allowed_months = SEASON_MONTHS[self.season]
+            if self.month not in allowed_months:
+                allowed_str = ", ".join(str(m) for m in allowed_months)
+                raise ValueError(
+                    f"Month {self.month} does not match season {self.season}. "
+                    f"Allowed months: {allowed_str}."
+                )
         if self.workingday is not None and self.workingday not in {0, 1}:
             raise ValueError(f"Invalid workingday value: {self.workingday}. Must be 0 or 1.")
         if self.weathersit is not None and self.weathersit not in {1, 2, 3, 4}:
