@@ -27,6 +27,13 @@ from flask.typing import ResponseReturnValue
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", ROOT_DIR)) if IS_FROZEN else ROOT_DIR
+RUNTIME_DIR = (
+    (Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "BikeSharingDashboard")
+    if IS_FROZEN
+    else ROOT_DIR
+)
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
@@ -40,10 +47,11 @@ from backend.validator import (
 )
 from backend.visualizer import generate_all_charts
 
-DATA_DIR = ROOT_DIR / "data"
-OUTPUTS_DIR = ROOT_DIR / "outputs"
+BUNDLE_DATA_DIR = BUNDLE_DIR / "data"
+DATA_DIR = RUNTIME_DIR / "data"
+OUTPUTS_DIR = RUNTIME_DIR / "outputs"
 CHARTS_DIR = OUTPUTS_DIR / "charts"
-FRONTEND_DIR = ROOT_DIR / "frontend"
+FRONTEND_DIR = BUNDLE_DIR / "frontend"
 ERROR_LOG_PATH = OUTPUTS_DIR / "validation_errors.log"
 SUMMARY_PATH = OUTPUTS_DIR / "summary.txt"
 ACCESS_LOG_DB_PATH = Path(
@@ -264,7 +272,7 @@ def _ensure_hourly_loaded(force_reload: bool = False) -> list[HourlyRecord]:
     if not force_reload and _hourly_records:
         return _hourly_records
 
-    default_csv = DATA_DIR / "hour.csv"
+    default_csv = BUNDLE_DATA_DIR / "hour.csv"
     loaded_records: list[HourlyRecord]
     issues: list[ValidationIssue]
     loaded_records, issues = load_hourly_records(default_csv)
@@ -284,7 +292,7 @@ def _ensure_daily_loaded(force_reload: bool = False) -> list[DailyRecord]:
     if not force_reload and _daily_records:
         return _daily_records
 
-    default_csv = DATA_DIR / "day.csv"
+    default_csv = BUNDLE_DATA_DIR / "day.csv"
     daily_loaded: list[DailyRecord]
     daily_loaded, _ = load_daily_records(default_csv)
     _daily_records = daily_loaded

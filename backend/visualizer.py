@@ -16,13 +16,13 @@ from matplotlib.patches import Patch
 from matplotlib.spines import Spine
 
 PALETTE: dict[str, str] = {
-    "primary": "#2563eb",
-    "secondary": "#0ea5e9",
-    "accent": "#f59e0b",
-    "success": "#10b981",
-    "danger": "#ef4444",
-    "muted": "#64748b",
-    "bg": "#f8fafc",
+    "primary": "#F29F67",
+    "secondary": "#1E1E2C",
+    "accent": "#3B8FF3",
+    "success": "#34B1AA",
+    "danger": "#E0B50F",
+    "muted": "#6B7280",
+    "bg": "#F6F7FB",
 }
 
 
@@ -73,9 +73,9 @@ def plot_hourly_profile(analysis: dict[str, Any], output_path: Path) -> str:
     mean_cas: list[float] = [float(item["mean_casual"]) for item in hourly]
 
     ax.plot(hours, mean_cnt, color=PALETTE["primary"], linewidth=2.4, marker="o", markersize=4, label="Total (Mean)")
-    ax.plot(hours, mean_reg, color=PALETTE["success"], linewidth=1.8, linestyle="--", label="Registered")
-    ax.plot(hours, mean_cas, color=PALETTE["accent"], linewidth=1.8, linestyle=":", label="Casual")
-    ax.fill_between(hours, mean_cnt, alpha=0.10, color=PALETTE["primary"])
+    ax.plot(hours, mean_reg, color=PALETTE["secondary"], linewidth=1.9, label="Registered")
+    ax.plot(hours, mean_cas, color=PALETTE["success"], linewidth=1.7, linestyle="--", label="Casual")
+    ax.fill_between(hours, mean_cnt, alpha=0.14, color=PALETTE["primary"])
 
     ax.set_title("Average Hourly Bike Demand", fontsize=12, fontweight="bold", color="#0f172a", pad=12)
     ax.set_xlabel("Hour of Day", fontsize=10, color="#334155")
@@ -101,9 +101,9 @@ def plot_season_demand(analysis: dict[str, Any], output_path: Path) -> str:
 
     labels: list[str] = [str(item["label"]) for item in seasons]
     means: list[float] = [float(item["mean_cnt"]) for item in seasons]
-    bar_colors: list[str] = ["#10b981", "#f59e0b", "#ea580c", "#3b82f6"][: len(labels)]
+    bar_colors: list[str] = ["#1E1E2C", "#F29F67", "#34B1AA", "#3B8FF3"][: len(labels)]
 
-    bar_container = ax.bar(labels, means, color=bar_colors, width=0.55, edgecolor="none")
+    bar_container = ax.bar(labels, means, color=bar_colors, width=0.40, edgecolor="none")
     max_val = max(means) if means else 1.0
     for patch in bar_container.patches:
         height = float(patch.get_height())
@@ -127,40 +127,52 @@ def plot_season_demand(analysis: dict[str, Any], output_path: Path) -> str:
 
 
 def plot_weather_impact(analysis: dict[str, Any], output_path: Path) -> str:
-    """Plot average rental demand across weather conditions."""
+    """Plot horizontal bar chart of average rental demand across weather conditions."""
     weather_rows: list[dict[str, Any]] = analysis.get("by_weather", [])
-    fig, ax = _new_figure((8.0, 4.2))
+    fig, ax = _new_figure((5.6, 5.4))
     _style_axes(ax)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", linestyle="--", alpha=0.35, color="#94a3b8")
 
     if not weather_rows:
         ax.text(0.5, 0.5, "No weather data available", ha="center", va="center", color=PALETTE["muted"])
         _save_and_close(fig, output_path)
         return output_path.name
 
-    labels: list[str] = [str(item["label"]) for item in weather_rows]
-    means: list[float] = [float(item["mean_cnt"]) for item in weather_rows]
-    colors: list[str] = ["#0ea5e9", "#64748b", "#f97316", "#ef4444"][: len(labels)]
+    sorted_rows = sorted(weather_rows, key=lambda item: float(item["mean_cnt"]), reverse=True)
+    short_names = {
+        "Clear / Partly Cloudy": "Clear",
+        "Mist / Cloudy": "Cloudy",
+        "Light Snow / Light Rain": "Rain / Snow",
+        "Heavy Rain / Snow / Fog": "Storm / Fog",
+    }
+    labels: list[str] = [short_names.get(str(item["label"]), str(item["label"])) for item in sorted_rows]
+    means: list[float] = [float(item["mean_cnt"]) for item in sorted_rows]
+    colors: list[str] = ["#34B1AA", "#3B8FF3", "#F29F67", "#E0B50F"][: len(labels)]
 
-    x_positions = list(range(len(labels)))
-    bar_container = ax.bar(x_positions, means, color=colors, width=0.55)
+    y_positions = list(range(len(labels)))
+    bar_container = ax.barh(y_positions, means, color=colors, height=0.58)
+    ax.set_yticks(y_positions)
+    ax.set_yticklabels(labels)
+    ax.invert_yaxis()
+
     max_val = max(means) if means else 1.0
     for patch in bar_container.patches:
-        height = float(patch.get_height())
+        width_val = float(patch.get_width())
         ax.text(
-            float(patch.get_x()) + float(patch.get_width()) / 2.0,
-            height + max_val * 0.02,
-            f"{height:.1f}",
-            ha="center",
-            va="bottom",
-            fontsize=9,
+            width_val + max_val * 0.02,
+            float(patch.get_y()) + float(patch.get_height()) / 2.0,
+            f"{width_val:.1f}",
+            ha="left",
+            va="center",
+            fontsize=9.5,
+            fontweight="bold",
             color="#1e293b",
         )
 
-    ax.set_title("Impact of Weather Conditions on Demand", fontsize=12, fontweight="bold", color="#0f172a", pad=12)
-    ax.set_ylabel("Average Rentals / Hour", fontsize=10, color="#334155")
-    ax.set_xticks(x_positions)
-    ax.set_xticklabels(labels, rotation=10, ha="right")
-    ax.set_ylim(0, max(1.0, max_val * 1.18))
+    ax.set_title("Demand by Weather", fontsize=12, fontweight="bold", color="#0f172a", pad=12)
+    ax.set_xlabel("Average Rentals / Hour", fontsize=10, color="#334155")
+    ax.set_xlim(0, max(1.0, max_val * 1.22))
 
     _save_and_close(fig, output_path)
     return output_path.name
@@ -186,8 +198,8 @@ def plot_workingday_split(analysis: dict[str, Any], output_path: Path) -> str:
     left_positions = [x - width / 2.0 for x in x_positions]
     right_positions = [x + width / 2.0 for x in x_positions]
 
-    bars_cas = ax.bar(left_positions, casual_vals, width=width, color=PALETTE["accent"], label="Casual")
-    bars_reg = ax.bar(right_positions, reg_vals, width=width, color=PALETTE["primary"], label="Registered")
+    bars_cas = ax.bar(left_positions, casual_vals, width=width, color=PALETTE["primary"], label="Casual")
+    bars_reg = ax.bar(right_positions, reg_vals, width=width, color=PALETTE["secondary"], label="Registered")
 
     max_val = max(casual_vals + reg_vals) if (casual_vals or reg_vals) else 1.0
     for patch in (*bars_cas.patches, *bars_reg.patches):
@@ -238,7 +250,7 @@ def plot_top_hours(analysis: dict[str, Any], output_path: Path) -> str:
     values: list[float] = [float(item["mean_cnt"]) for item in top_hours]
     y_positions = list(range(len(labels)))
 
-    bar_container = ax.barh(y_positions, values, color=PALETTE["primary"], height=0.55)
+    bar_container = ax.barh(y_positions, values, color=PALETTE["secondary"], height=0.55)
     ax.set_yticks(y_positions)
     ax.set_yticklabels(labels)
     ax.invert_yaxis()
@@ -253,20 +265,20 @@ def plot_top_hours(analysis: dict[str, Any], output_path: Path) -> str:
             ha="left",
             va="center",
             fontsize=9,
-            color="#1e293b",
+            color="#1E1E2C",
         )
 
     if overall_mean > 0:
-        ax.axvline(overall_mean, color=PALETTE["danger"], linestyle="--", linewidth=1.6)
+        ax.axvline(overall_mean, color=PALETTE["primary"], linestyle="--", linewidth=1.8)
 
     legend_handles: list[Artist] = [
-        Patch(facecolor=PALETTE["primary"], label="Top Peak Hour Mean"),
+        Patch(facecolor=PALETTE["secondary"], label="Top Peak Hour Mean"),
         Line2D(
             [0],
             [0],
-            color=PALETTE["danger"],
+            color=PALETTE["primary"],
             linestyle="--",
-            linewidth=1.6,
+            linewidth=1.8,
             label=f"Overall Mean ({overall_mean:.1f})",
         ),
     ]

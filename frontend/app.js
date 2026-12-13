@@ -1,6 +1,8 @@
 (() => {
   "use strict";
+
   const DEFAULT_TEMP_SCALE_CELSIUS = 41.0;
+  const RING_CIRCUMFERENCE = 106.8;
 
   const MONTH_LABELS = {
     1: "January",
@@ -17,12 +19,13 @@
     12: "December",
   };
 
-   const SEASON_MONTHS = {
+  const SEASON_MONTHS = {
     1: [1, 2, 3],
     2: [4, 5, 6],
     3: [7, 8, 9],
     4: [10, 11, 12],
   };
+
   const elements = {
     datasetBadge: document.getElementById("dataset-badge"),
     feedbackBanner: document.getElementById("feedback-banner"),
@@ -44,10 +47,21 @@
     kpiTotalSub: document.getElementById("kpi-total-sub"),
     kpiMean: document.getElementById("kpi-mean"),
     kpiMedianSub: document.getElementById("kpi-median-sub"),
+    kpiTotalRentals: document.getElementById("kpi-total-rentals"),
+    kpiTotalRentalsSub: document.getElementById("kpi-total-rentals-sub"),
     kpiRegPct: document.getElementById("kpi-reg-pct"),
     kpiRegSub: document.getElementById("kpi-reg-sub"),
     kpiPeakCutoff: document.getElementById("kpi-peak-cutoff"),
     kpiLowSub: document.getElementById("kpi-low-sub"),
+    kpiAnomalyPct: document.getElementById("kpi-anomaly-pct"),
+    kpiAnomalySub: document.getElementById("kpi-anomaly-sub"),
+    darkCardValue: document.getElementById("dark-card-value"),
+    ringRegistered: document.getElementById("ring-registered"),
+    ringRegValue: document.getElementById("ring-reg-value"),
+    ringCasual: document.getElementById("ring-casual"),
+    ringCasValue: document.getElementById("ring-cas-value"),
+    marketTotalRides: document.getElementById("market-total-rides"),
+    marketMeanBadge: document.getElementById("market-mean-badge"),
     insightsList: document.getElementById("insights-list"),
     anomalyBadge: document.getElementById("anomaly-badge"),
     anomalyMeta: document.getElementById("anomaly-meta"),
@@ -62,26 +76,30 @@
     lightboxCaption: document.getElementById("lightbox-caption"),
     lightboxCloseBtn: document.getElementById("lightbox-close-btn"),
   };
+
   let activeAnalysisController = null;
+
   function showFeedback(message, isError = false) {
     if (!elements.feedbackBanner) return;
     elements.feedbackBanner.textContent = message;
     elements.feedbackBanner.classList.remove("hidden", "info", "error");
     elements.feedbackBanner.classList.add(isError ? "error" : "info");
   }
+
   function hideFeedback() {
     if (!elements.feedbackBanner) return;
     elements.feedbackBanner.classList.add("hidden");
   }
+
   function setAnalysisLoading(loading) {
     if (elements.runAnalysisBtn) {
       elements.runAnalysisBtn.disabled = loading;
-      elements.runAnalysisBtn.textContent = loading ? "Updating..." : "Apply";
       elements.runAnalysisBtn.textContent = loading ? "Analyzing..." : "Run Analysis";
     }
     elements.kpiSection?.classList.toggle("is-loading", loading);
     elements.chartsGrid?.classList.toggle("is-loading", loading);
   }
+
   function setCrosscheckLoading(loading) {
     if (elements.refreshCrosscheckBtn) {
       elements.refreshCrosscheckBtn.disabled = loading;
@@ -89,14 +107,25 @@
     }
     elements.crosscheckTbody?.classList.toggle("is-loading", loading);
   }
+
   function formatInt(value) {
     const num = Number(value);
     return Number.isFinite(num) ? Math.round(num).toLocaleString("en-US") : "0";
   }
+
+  function formatCompact(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return "0";
+    if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(2)}M`;
+    if (num >= 10_000) return `${(num / 1_000).toFixed(1)}K`;
+    return Math.round(num).toLocaleString("en-US");
+  }
+
   function formatFloat(value, digits = 2) {
     const num = Number(value);
     return Number.isFinite(num) ? num.toFixed(digits) : (0).toFixed(digits);
   }
+
   function optionalNumber(raw) {
     if (raw === null || raw === undefined) return null;
     const trimmed = String(raw).trim();
@@ -105,35 +134,54 @@
     return Number.isFinite(parsed) ? parsed : null;
   }
 
- function syncMonthOptionsWithSeason() {
+  function setActiveTab(tabName) {
+    document.body.dataset.activeTab = tabName;
+    const tabButtons = document.querySelectorAll("[data-tab-btn]");
+    for (const btn of tabButtons) {
+      if (!(btn instanceof HTMLElement)) continue;
+      const isActive = btn.dataset.tabBtn === tabName;
+      btn.classList.toggle("is-active", isActive);
+      if (btn.hasAttribute("aria-selected")) {
+        btn.setAttribute("aria-selected", isActive ? "true" : "false");
+      }
+    }
+  }
+
+  function syncMonthOptionsWithSeason() {
     const seasonEl = elements.seasonSelect;
     const monthEl = elements.monthSelect;
     if (!(seasonEl instanceof HTMLSelectElement) || !(monthEl instanceof HTMLSelectElement)) {
       return;
     }
+
     const seasonNum = optionalNumber(seasonEl.value);
     const prevMonth = optionalNumber(monthEl.value);
     const allowedMonths =
       seasonNum !== null && Object.prototype.hasOwnProperty.call(SEASON_MONTHS, seasonNum)
         ? SEASON_MONTHS[seasonNum]
         : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
     monthEl.innerHTML = "";
+
     const allOpt = document.createElement("option");
     allOpt.value = "";
-    allOpt.textContent = seasonNum !== null ? "All Months in Season" : "All Months";
+    allOpt.textContent = seasonNum !== null ? "All in Season" : "All Months";
     monthEl.appendChild(allOpt);
+
     for (const m of allowedMonths) {
       const opt = document.createElement("option");
       opt.value = String(m);
       opt.textContent = MONTH_LABELS[m];
       monthEl.appendChild(opt);
     }
+
     if (prevMonth !== null && allowedMonths.includes(prevMonth)) {
       monthEl.value = String(prevMonth);
     } else {
       monthEl.value = "";
     }
   }
+
   function collectPayload() {
     return {
       season: optionalNumber(elements.seasonSelect?.value),
@@ -182,6 +230,23 @@
     }
   }
 
+  function updateRing(circleEl, pct) {
+    if (!circleEl) return;
+    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    const offset = RING_CIRCUMFERENCE * (1 - clamped / 100);
+    circleEl.setAttribute("stroke-dashoffset", offset.toFixed(1));
+  }
+
+  function insightTagForText(text, idx) {
+    const lower = text.toLowerCase();
+    if (lower.includes("anomaly")) return { label: "Alert", cls: "tag-peach" };
+    if (lower.includes("peak")) return { label: "Peak", cls: "tag-gold" };
+    if (lower.includes("season") || lower.includes("spring") || lower.includes("summer") || lower.includes("fall") || lower.includes("winter")) {
+      return { label: "Season", cls: "tag-teal" };
+    }
+    return idx % 2 === 0 ? { label: "Riders", cls: "tag-blue" } : { label: "Done", cls: "tag-teal" };
+  }
+
   function renderAnalysis(data) {
     const overall = data.overall || {};
     const userSplit = data.user_split || {};
@@ -202,10 +267,23 @@
     if (elements.kpiTotalSub) elements.kpiTotalSub.textContent = `of ${formatInt(data.total_records)} total`;
     if (elements.kpiMean) elements.kpiMean.textContent = formatFloat(overall.mean, 2);
     if (elements.kpiMedianSub) elements.kpiMedianSub.textContent = `Median: ${formatFloat(overall.median, 2)}`;
+    if (elements.kpiTotalRentals) elements.kpiTotalRentals.textContent = formatCompact(overall.sum);
+    if (elements.kpiTotalRentalsSub) elements.kpiTotalRentalsSub.textContent = `${formatInt(overall.sum)} rides`;
     if (elements.kpiRegPct) elements.kpiRegPct.textContent = `${formatFloat(userSplit.registered_pct, 2)}%`;
     if (elements.kpiRegSub) elements.kpiRegSub.textContent = `Casual: ${formatFloat(userSplit.casual_pct, 2)}%`;
     if (elements.kpiPeakCutoff) elements.kpiPeakCutoff.textContent = formatFloat(data.peak_cutoff, 2);
     if (elements.kpiLowSub) elements.kpiLowSub.textContent = `Low: ${formatFloat(data.low_cutoff, 2)} / hr`;
+    if (elements.kpiAnomalyPct) elements.kpiAnomalyPct.textContent = `${formatFloat(anomalies.pct, 2)}%`;
+    if (elements.kpiAnomalySub) elements.kpiAnomalySub.textContent = `${formatInt(anomalies.count)} hours`;
+
+    if (elements.darkCardValue) elements.darkCardValue.textContent = formatFloat(data.peak_cutoff, 0);
+    if (elements.ringRegValue) elements.ringRegValue.textContent = `${formatFloat(userSplit.registered_pct, 1)}%`;
+    if (elements.ringCasValue) elements.ringCasValue.textContent = `${formatFloat(userSplit.casual_pct, 1)}%`;
+    updateRing(elements.ringRegistered, userSplit.registered_pct);
+    updateRing(elements.ringCasual, userSplit.casual_pct);
+
+    if (elements.marketTotalRides) elements.marketTotalRides.textContent = `${formatInt(overall.sum)} rides`;
+    if (elements.marketMeanBadge) elements.marketMeanBadge.textContent = `${formatFloat(overall.mean, 2)} / hr avg`;
 
     if (elements.insightsList) {
       elements.insightsList.innerHTML = "";
@@ -214,11 +292,26 @@
         li.textContent = data.message || "No insights available.";
         elements.insightsList.appendChild(li);
       } else {
-        for (const text of insights) {
+        insights.forEach((rawText, idx) => {
+          const text = String(rawText);
+          const tag = insightTagForText(text, idx);
           const li = document.createElement("li");
-          li.textContent = String(text);
+
+          const body = document.createElement("div");
+          body.className = "insight-body";
+          const check = document.createElement("span");
+          check.className = "insight-check";
+          const span = document.createElement("span");
+          span.textContent = text;
+          body.append(check, span);
+
+          const pill = document.createElement("span");
+          pill.className = `insight-tag ${tag.cls}`;
+          pill.textContent = tag.label;
+
+          li.append(body, pill);
           elements.insightsList.appendChild(li);
-        }
+        });
       }
     }
 
@@ -445,6 +538,13 @@
     dialog.showModal();
   }
 
+  for (const btn of document.querySelectorAll("[data-tab-btn]")) {
+    btn.addEventListener("click", () => {
+      const targetTab = btn.getAttribute("data-tab-btn");
+      if (targetTab) setActiveTab(targetTab);
+    });
+  }
+
   elements.seasonSelect?.addEventListener("change", () => {
     syncMonthOptionsWithSeason();
     runAnalysisRequest();
@@ -481,8 +581,8 @@
     const trigger = target.closest(".chart-trigger");
     if (!trigger) return;
     const img = trigger.querySelector("img");
-    const figure = trigger.closest("figure");
-    const caption = figure?.querySelector("figcaption")?.textContent ?? "";
+    const card = trigger.closest(".card");
+    const caption = card?.querySelector(".card-title")?.textContent ?? "";
     if (img instanceof HTMLImageElement) {
       openChartLightbox(img, caption);
     }
