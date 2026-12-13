@@ -728,18 +728,8 @@ body[data-active-tab="overview"] .bento-grid {
 }
 
 .insight-body {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.insight-check {
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
-  border-radius: 50%;
-  border: 2px solid var(--border-strong);
-  flex-shrink: 0;
+  flex: 1;
+  min-width: 0;
 }
 
 .insight-tag {

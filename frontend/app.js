@@ -297,13 +297,9 @@
           const tag = insightTagForText(text, idx);
           const li = document.createElement("li");
 
-          const body = document.createElement("div");
+          const body = document.createElement("span");
           body.className = "insight-body";
-          const check = document.createElement("span");
-          check.className = "insight-check";
-          const span = document.createElement("span");
-          span.textContent = text;
-          body.append(check, span);
+          body.textContent = text;
 
           const pill = document.createElement("span");
           pill.className = `insight-tag ${tag.cls}`;
