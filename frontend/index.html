@@ -9,105 +9,119 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div>
+      <div class="brand">
         <h1>Bike-Sharing Operations Dashboard</h1>
-        <p class="subtitle">Hourly & daily demand patterns, rider segmentation, peak/low hours, and cross-check validation</p>
+        <p class="subtitle">Hourly &amp; daily demand patterns, rider segmentation, anomalies, and cross-check validation</p>
       </div>
       <div class="status-group">
         <span id="dataset-badge" class="badge badge-neutral">Loading dataset...</span>
-        <a id="download-summary-btn" class="btn btn-outline" href="/api/report/summary" download>Download summary.txt</a>
-        <a id="download-errors-btn" class="btn btn-outline" href="/api/report/errors" download>Download error log</a>
-        <a class="btn btn-outline" href="/admin">Admin / IP logs</a>
+        <a id="download-summary-btn" class="btn btn-outline btn-sm" href="/api/report/summary" download>Summary Report</a>
+        <a id="download-errors-btn" class="btn btn-outline btn-sm" href="/api/report/errors" download>Error Log</a>
+        <a class="btn btn-outline btn-sm" href="/admin">Admin</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="panel controls-panel">
+    <section class="panel controls-panel" aria-labelledby="filters-heading">
       <div class="panel-header">
-        <h2>Filters & Dataset Controls</h2>
+        <div class="panel-heading">
+          <h2 id="filters-heading">Filters &amp; Dataset</h2>
+          <p class="panel-desc">Selections update charts automatically, or upload a compatible hourly CSV</p>
+        </div>
         <div class="action-row">
-          <button id="reset-filters-btn" class="btn btn-outline" type="button">Reset</button>
-          <button id="run-analysis-btn" class="btn btn-primary" type="button">Run Analysis</button>
+          <label class="btn btn-secondary btn-sm file-upload-btn" for="csv-file-input">
+            <span id="upload-btn-label">Upload CSV</span>
+            <input id="csv-file-input" type="file" accept=".csv" class="sr-only" />
+          </label>
+          <button id="reset-filters-btn" class="btn btn-outline btn-sm" type="button">Reset</button>
+          <button id="run-analysis-btn" class="btn btn-primary btn-sm" type="button">Run Analysis</button>
         </div>
       </div>
 
-      <form id="filter-form" class="filter-grid">
-        <div class="field">
-          <label for="season-select">Season</label>
-          <select id="season-select" name="season">
-            <option value="">All Seasons</option>
-            <option value="1">1 - Spring</option>
-            <option value="2">2 - Summer</option>
-            <option value="3">3 - Fall</option>
-            <option value="4">4 - Winter</option>
-          </select>
+      <form id="filter-form">
+        <div class="filter-grid">
+          <div class="field">
+            <label for="season-select">Season</label>
+            <select id="season-select" name="season">
+              <option value="">All Seasons</option>
+              <option value="1">Spring</option>
+              <option value="2">Summer</option>
+              <option value="3">Fall</option>
+              <option value="4">Winter</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="month-select">Month</label>
+            <select id="month-select" name="month">
+              <option value="">All Months</option>
+              <option value="1">January</option>
+              <option value="2">February</option>
+              <option value="3">March</option>
+              <option value="4">April</option>
+              <option value="5">May</option>
+              <option value="6">June</option>
+              <option value="7">July</option>
+              <option value="8">August</option>
+              <option value="9">September</option>
+              <option value="10">October</option>
+              <option value="11">November</option>
+              <option value="12">December</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="workingday-select">Day Type</label>
+            <select id="workingday-select" name="workingday">
+              <option value="">All Days</option>
+              <option value="1">Working Day</option>
+              <option value="0">Weekend / Holiday</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="weather-select">Weather</label>
+            <select id="weather-select" name="weathersit">
+              <option value="">All Weather</option>
+              <option value="1">Clear / Partly Cloudy</option>
+              <option value="2">Mist / Cloudy</option>
+              <option value="3">Light Rain / Snow</option>
+              <option value="4">Heavy Rain / Snow</option>
+            </select>
+          </div>
         </div>
 
-        <div class="field">
-          <label for="month-select">Month</label>
-          <select id="month-select" name="month">
-            <option value="">All Months</option>
-            <option value="1">01 - Jan</option>
-            <option value="2">02 - Feb</option>
-            <option value="3">03 - Mar</option>
-            <option value="4">04 - Apr</option>
-            <option value="5">05 - May</option>
-            <option value="6">06 - Jun</option>
-            <option value="7">07 - Jul</option>
-            <option value="8">08 - Aug</option>
-            <option value="9">09 - Sep</option>
-            <option value="10">10 - Oct</option>
-            <option value="11">11 - Nov</option>
-            <option value="12">12 - Dec</option>
-          </select>
-        </div>
+        <details class="advanced-filters">
+          <summary>Time range &amp; percentile thresholds</summary>
+          <div class="advanced-grid">
+            <div class="field">
+              <label for="hour-start-input">Start Hour (0–23)</label>
+              <input id="hour-start-input" name="hour_start" type="number" min="0" max="23" placeholder="0" />
+            </div>
 
-        <div class="field">
-          <label for="workingday-select">Day Type</label>
-          <select id="workingday-select" name="workingday">
-            <option value="">All Days</option>
-            <option value="1">Working Day</option>
-            <option value="0">Weekend / Holiday</option>
-          </select>
-        </div>
+            <div class="field">
+              <label for="hour-end-input">End Hour (0–23)</label>
+              <input id="hour-end-input" name="hour_end" type="number" min="0" max="23" placeholder="23" />
+            </div>
 
-        <div class="field">
-          <label for="weather-select">Weather Situation</label>
-          <select id="weather-select" name="weathersit">
-            <option value="">All Weather</option>
-            <option value="1">1 - Clear / Partly Cloudy</option>
-            <option value="2">2 - Mist / Cloudy</option>
-            <option value="3">3 - Light Snow / Rain</option>
-            <option value="4">4 - Heavy Rain / Snow / Fog</option>
-          </select>
-        </div>
+            <div class="field">
+              <label for="peak-pct-input">Peak Percentile (50–99)</label>
+              <input id="peak-pct-input" name="peak_percentile" type="number" min="50" max="99" step="1" value="80" />
+            </div>
 
-        <div class="field">
-          <label for="hour-start-input">Start Hour (0-23)</label>
-          <input id="hour-start-input" name="hour_start" type="number" min="0" max="23" placeholder="0" />
-        </div>
-
-        <div class="field">
-          <label for="hour-end-input">End Hour (0-23)</label>
-          <input id="hour-end-input" name="hour_end" type="number" min="0" max="23" placeholder="23" />
-        </div>
-
-        <div class="field">
-          <label for="peak-pct-input">Peak Percentile (50-99)</label>
-          <input id="peak-pct-input" name="peak_percentile" type="number" min="50" max="99" step="1" value="80" />
-        </div>
-
-        <div class="field">
-          <label for="low-pct-input">Low Percentile (1-98)</label>
-          <input id="low-pct-input" name="low_percentile" type="number" min="1" max="98" step="1" value="20" />
-        </div>
+            <div class="field">
+              <label for="low-pct-input">Low Percentile (1–98)</label>
+              <input id="low-pct-input" name="low_percentile" type="number" min="1" max="98" step="1" value="20" />
+            </div>
+          </div>
+        </details>
       </form>
 
-      <div id="feedback-banner" class="feedback hidden" role="status"></div>
+      <div id="feedback-banner" class="feedback hidden" role="status" aria-live="polite"></div>
     </section>
 
-    <section class="kpi-grid" id="kpi-section">
+    <section class="kpi-grid" id="kpi-section" aria-label="Key Performance Metrics">
       <article class="kpi-card">
         <span class="kpi-label">Filtered Records</span>
         <strong id="kpi-records" class="kpi-value">0</strong>
@@ -133,28 +147,33 @@
     <section class="split-grid">
       <article class="panel">
         <div class="panel-header">
-          <h2>Key Insights</h2>
+          <div class="panel-heading">
+            <h2>Key Insights</h2>
+            <p class="panel-desc">Automated summary of the active selection</p>
+          </div>
         </div>
-        <ul id="insights-list" class="bullet-list">
-          <li>Waiting for analysis output...</li>
+        <ul id="insights-list" class="insights-list">
+          <li>Loading insights...</li>
         </ul>
       </article>
 
       <article class="panel">
         <div class="panel-header">
-          <h2>High-Demand Anomalies</h2>
+          <div class="panel-heading">
+            <h2>High-Demand Anomalies</h2>
+            <p id="anomaly-meta" class="panel-desc">Threshold: 0.00 rentals/hour</p>
+          </div>
           <span id="anomaly-badge" class="badge badge-warning">0 hours</span>
         </div>
-        <p id="anomaly-meta" class="muted-text">Threshold: 0.00 rentals/hour</p>
         <div class="table-wrap compact">
           <table>
             <thead>
               <tr>
                 <th>Date</th>
                 <th>Hour</th>
-                <th>Total</th>
-                <th>Registered</th>
-                <th>Casual</th>
+                <th class="num">Total</th>
+                <th class="num">Registered</th>
+                <th class="num">Casual</th>
               </tr>
             </thead>
             <tbody id="anomalies-tbody">
@@ -167,44 +186,58 @@
       </article>
     </section>
 
-    <section class="panel">
+    <section class="panel" aria-labelledby="charts-heading">
       <div class="panel-header">
-        <h2>Demand Visualizations (5 Charts)</h2>
-        <span class="muted-text">Saved under <code>outputs/charts/</code></span>
+        <div class="panel-heading">
+          <h2 id="charts-heading">Demand Visualizations</h2>
+          <p class="panel-desc">Click any chart to enlarge</p>
+        </div>
+        <span class="badge badge-neutral">5 views</span>
       </div>
-      <div class="charts-grid">
-        <figure class="chart-card">
-          <img id="chart-hourly_profile" src="/api/charts/hourly_profile.png" alt="Average Hourly Bike Demand" />
+      <div class="charts-grid" id="charts-grid">
+        <figure class="chart-card chart-card--wide">
+          <button class="chart-trigger" type="button" aria-label="Enlarge Hourly Demand Profile chart">
+            <img id="chart-hourly_profile" src="/api/charts/hourly_profile.png" alt="Average Hourly Bike Demand" decoding="async" />
+          </button>
           <figcaption>Hourly Demand Profile (Total, Registered, Casual)</figcaption>
         </figure>
         <figure class="chart-card">
-          <img id="chart-season_demand" src="/api/charts/season_demand.png" alt="Average Bike Demand by Season" />
+          <button class="chart-trigger" type="button" aria-label="Enlarge Demand by Season chart">
+            <img id="chart-season_demand" src="/api/charts/season_demand.png" alt="Average Bike Demand by Season" loading="lazy" decoding="async" />
+          </button>
           <figcaption>Demand by Season</figcaption>
         </figure>
         <figure class="chart-card">
-          <img id="chart-weather_impact" src="/api/charts/weather_impact.png" alt="Impact of Weather Conditions on Demand" />
+          <button class="chart-trigger" type="button" aria-label="Enlarge Weather Condition Impact chart">
+            <img id="chart-weather_impact" src="/api/charts/weather_impact.png" alt="Impact of Weather Conditions on Demand" loading="lazy" decoding="async" />
+          </button>
           <figcaption>Weather Condition Impact</figcaption>
         </figure>
         <figure class="chart-card">
-          <img id="chart-workingday_split" src="/api/charts/workingday_split.png" alt="Casual vs. Registered Demand on Working Day vs. Weekend" />
+          <button class="chart-trigger" type="button" aria-label="Enlarge Working Day vs. Weekend Rider Split chart">
+            <img id="chart-workingday_split" src="/api/charts/workingday_split.png" alt="Casual vs. Registered Demand on Working Day vs. Weekend" loading="lazy" decoding="async" />
+          </button>
           <figcaption>Working Day vs. Weekend Rider Split</figcaption>
         </figure>
         <figure class="chart-card">
-          <img id="chart-top_hours" src="/api/charts/top_hours.png" alt="Top 5 Peak Rental Hours" />
+          <button class="chart-trigger" type="button" aria-label="Enlarge Top 5 Peak Rental Hours chart">
+            <img id="chart-top_hours" src="/api/charts/top_hours.png" alt="Top 5 Peak Rental Hours" loading="lazy" decoding="async" />
+          </button>
           <figcaption>Top 5 Peak Rental Hours vs. Overall Mean</figcaption>
         </figure>
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel" aria-labelledby="crosscheck-heading">
       <div class="panel-header">
-        <div>
-          <h2>Cross-Check Table (<code>hour</code> vs. <code>day</code>)</h2>
-          <p id="crosscheck-summary" class="muted-text">Sampled dates comparison across hourly sums and daily totals</p>
+        <div class="panel-heading">
+          <h2 id="crosscheck-heading">Cross-Check Table</h2>
+          <p id="crosscheck-summary" class="panel-desc">Comparing sampled hourly sums against daily totals</p>
         </div>
         <div class="action-row">
+          <label for="crosscheck-days-input" class="inline-label">Sample days</label>
           <input id="crosscheck-days-input" class="inline-num" type="number" min="1" max="365" value="10" aria-label="Sample days" />
-          <button id="refresh-crosscheck-btn" class="btn btn-secondary" type="button">Refresh Cross-Check</button>
+          <button id="refresh-crosscheck-btn" class="btn btn-secondary btn-sm" type="button">Refresh</button>
         </div>
       </div>
 
@@ -213,15 +246,15 @@
           <thead>
             <tr>
               <th>Date</th>
-              <th>Hours</th>
-              <th>Hourly Avg / Peak</th>
-              <th>Hourly Sum (cnt)</th>
-              <th>Daily Total (cnt)</th>
-              <th>Cnt Diff</th>
-              <th>Hourly Avg Temp (°C)</th>
-              <th>Daily Temp (°C)</th>
-              <th>Temp Diff (°C)</th>
-              <th>Casual & Reg</th>
+              <th class="num">Hours</th>
+              <th class="num">Avg / Peak</th>
+              <th class="num">Hourly Sum</th>
+              <th class="num">Daily Total</th>
+              <th class="num">Diff</th>
+              <th class="num">Hourly Temp</th>
+              <th class="num">Daily Temp</th>
+              <th class="num">Temp Diff</th>
+              <th>Rider Split</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -234,9 +267,22 @@
       </div>
     </section>
   </main>
-  <p class="muted-text visitor-privacy-notice">
-    For security and traffic management, this site records the IP address and time when the dashboard is opened.
-  </p>
+
+  <footer class="site-footer">
+    <p class="muted-text visitor-privacy-notice">
+      For security and traffic management, this site records the IP address and time when the dashboard is opened.
+    </p>
+  </footer>
+
+  <dialog id="chart-lightbox" class="chart-lightbox" aria-labelledby="lightbox-caption">
+    <div class="lightbox-content">
+      <div class="lightbox-header">
+        <h3 id="lightbox-caption" class="lightbox-title">Chart Preview</h3>
+        <button id="lightbox-close-btn" class="btn btn-outline btn-sm" type="button" aria-label="Close chart preview">Close</button>
+      </div>
+      <img id="lightbox-img" src="" alt="" />
+    </div>
+  </dialog>
 
   <script src="app.js" defer></script>
 </body>

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import hmac
 import os
 import secrets
@@ -72,6 +73,11 @@ _daily_records: list[DailyRecord] = []
 _validation_issues: list[ValidationIssue] = []
 _source_name: str = ""
 _last_analysis: dict[str, Any] | None = None
+_dataset_version: int = 0
+_analysis_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
+_chart_bytes_cache: dict[str, dict[str, bytes]] = {}
+_crosscheck_cache: dict[tuple[int, int], dict[str, Any]] = {}
+MAX_CACHE_ENTRIES: int = 24
 
 LOGIN_WINDOW_MINUTES: int = 15
 
@@ -243,6 +249,15 @@ def _write_summary_txt(analysis: dict[str, Any], summary_path: Path) -> str:
     return content
 
 
+def _invalidate_dataset_caches() -> None:
+    """Bump dataset version and clear derived analysis, chart, and crosscheck caches."""
+    global _dataset_version
+    _dataset_version += 1
+    _analysis_cache.clear()
+    _chart_bytes_cache.clear()
+    _crosscheck_cache.clear()
+
+
 def _ensure_hourly_loaded(force_reload: bool = False) -> list[HourlyRecord]:
     """Load and validate hourly dataset if not already cached in memory."""
     global _hourly_records, _validation_issues, _source_name
@@ -258,6 +273,7 @@ def _ensure_hourly_loaded(force_reload: bool = False) -> list[HourlyRecord]:
     _hourly_records = loaded_records
     _validation_issues = issues
     _source_name = source_name
+    _invalidate_dataset_caches()
     write_validation_log(issues, ERROR_LOG_PATH)
     return _hourly_records
 
@@ -491,10 +507,35 @@ def analyze() -> Response | tuple[Response, int]:
             low_percentile=low_percentile,
         )
 
+        cache_key: tuple[Any, ...] = (
+            _dataset_version,
+            config.season,
+            config.month,
+            config.workingday,
+            config.weathersit,
+            config.hour_start,
+            config.hour_end,
+            config.peak_percentile,
+            config.low_percentile,
+        )
+        cached_analysis = _analysis_cache.get(cache_key)
+        if cached_analysis is not None:
+            _last_analysis = cached_analysis
+            return jsonify(cached_analysis)
+
         analysis: dict[str, Any] = run_analysis(records, config)
         chart_files: dict[str, str] = generate_all_charts(analysis, CHARTS_DIR)
+        chart_key = hashlib.sha1(repr(cache_key).encode("utf-8")).hexdigest()[:12]
         chart_urls: dict[str, str] = {
-            key: f"/api/charts/{filename}" for key, filename in chart_files.items()
+            key: f"/api/charts/{filename}?k={chart_key}"
+            for key, filename in chart_files.items()
+        }
+
+        if len(_chart_bytes_cache) >= MAX_CACHE_ENTRIES:
+            _chart_bytes_cache.pop(next(iter(_chart_bytes_cache)))
+        _chart_bytes_cache[chart_key] = {
+            filename: (CHARTS_DIR / filename).read_bytes()
+            for filename in chart_files.values()
         }
 
         _write_summary_txt(analysis, SUMMARY_PATH)
@@ -504,6 +545,10 @@ def analyze() -> Response | tuple[Response, int]:
         analysis["validation_issues_count"] = len(_validation_issues)
         analysis["summary_url"] = "/api/report/summary"
         analysis["error_log_url"] = "/api/report/errors"
+
+        if len(_analysis_cache) >= MAX_CACHE_ENTRIES:
+            _analysis_cache.pop(next(iter(_analysis_cache)))
+        _analysis_cache[cache_key] = analysis
         _last_analysis = analysis
 
         return jsonify(analysis)
@@ -524,9 +569,17 @@ def crosscheck() -> Response | tuple[Response, int]:
 
         hourly_records: list[HourlyRecord] = _ensure_hourly_loaded()
         daily_records: list[DailyRecord] = _ensure_daily_loaded()
+        crosscheck_key = (_dataset_version, sample_days)
+        cached_report = _crosscheck_cache.get(crosscheck_key)
+        if cached_report is not None:
+            return jsonify(cached_report)
+
         report: dict[str, Any] = crosscheck_hourly_vs_daily(
             hourly_records, daily_records, sample_days=sample_days
         )
+        if len(_crosscheck_cache) >= MAX_CACHE_ENTRIES:
+            _crosscheck_cache.pop(next(iter(_crosscheck_cache)))
+        _crosscheck_cache[crosscheck_key] = report
         return jsonify(report)
     except FileNotFoundError as exc:
         return jsonify({"status": "error", "message": str(exc)}), 404
@@ -571,6 +624,7 @@ def upload_dataset() -> Response | tuple[Response, int]:
         _hourly_records = uploaded_records
         _validation_issues = issues
         _source_name = safe_name
+        _invalidate_dataset_caches()
 
         return jsonify(
             {
@@ -587,7 +641,16 @@ def upload_dataset() -> Response | tuple[Response, int]:
 
 @app.route("/api/charts/<path:filename>", methods=["GET"])
 def serve_chart(filename: str) -> ResponseReturnValue:
-    """Serve generated chart PNG files."""
+    """Serve generated chart PNG files, using cached bytes when a key is provided."""
+    chart_key = request.args.get("k")
+    if chart_key:
+        cached_bundle = _chart_bytes_cache.get(chart_key)
+        if cached_bundle and filename in cached_bundle:
+            return Response(
+                cached_bundle[filename],
+                mimetype="image/png",
+                headers={"Cache-Control": "public, max-age=300"},
+            )
     return send_from_directory(str(CHARTS_DIR), filename)
 
 

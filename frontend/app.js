@@ -1,30 +1,28 @@
 (() => {
   "use strict";
-
   const DEFAULT_TEMP_SCALE_CELSIUS = 41.0;
 
   const MONTH_LABELS = {
-    1: "01 - Jan",
-    2: "02 - Feb",
-    3: "03 - Mar",
-    4: "04 - Apr",
-    5: "05 - May",
-    6: "06 - Jun",
-    7: "07 - Jul",
-    8: "08 - Aug",
-    9: "09 - Sep",
-    10: "10 - Oct",
-    11: "11 - Nov",
-    12: "12 - Dec",
+    1: "January",
+    2: "February",
+    3: "March",
+    4: "April",
+    5: "May",
+    6: "June",
+    7: "July",
+    8: "August",
+    9: "September",
+    10: "October",
+    11: "November",
+    12: "December",
   };
 
-  const SEASON_MONTHS = {
+   const SEASON_MONTHS = {
     1: [1, 2, 3],
     2: [4, 5, 6],
     3: [7, 8, 9],
     4: [10, 11, 12],
   };
-
   const elements = {
     datasetBadge: document.getElementById("dataset-badge"),
     feedbackBanner: document.getElementById("feedback-banner"),
@@ -32,6 +30,7 @@
     runAnalysisBtn: document.getElementById("run-analysis-btn"),
     resetFiltersBtn: document.getElementById("reset-filters-btn"),
     csvFileInput: document.getElementById("csv-file-input"),
+    uploadBtnLabel: document.getElementById("upload-btn-label"),
     seasonSelect: document.getElementById("season-select"),
     monthSelect: document.getElementById("month-select"),
     workingdaySelect: document.getElementById("workingday-select"),
@@ -40,6 +39,7 @@
     hourEndInput: document.getElementById("hour-end-input"),
     peakPctInput: document.getElementById("peak-pct-input"),
     lowPctInput: document.getElementById("low-pct-input"),
+    kpiSection: document.getElementById("kpi-section"),
     kpiRecords: document.getElementById("kpi-records"),
     kpiTotalSub: document.getElementById("kpi-total-sub"),
     kpiMean: document.getElementById("kpi-mean"),
@@ -52,34 +52,51 @@
     anomalyBadge: document.getElementById("anomaly-badge"),
     anomalyMeta: document.getElementById("anomaly-meta"),
     anomaliesTbody: document.getElementById("anomalies-tbody"),
+    chartsGrid: document.getElementById("charts-grid"),
     crosscheckDaysInput: document.getElementById("crosscheck-days-input"),
     refreshCrosscheckBtn: document.getElementById("refresh-crosscheck-btn"),
     crosscheckSummary: document.getElementById("crosscheck-summary"),
     crosscheckTbody: document.getElementById("crosscheck-tbody"),
+    chartLightbox: document.getElementById("chart-lightbox"),
+    lightboxImg: document.getElementById("lightbox-img"),
+    lightboxCaption: document.getElementById("lightbox-caption"),
+    lightboxCloseBtn: document.getElementById("lightbox-close-btn"),
   };
-
+  let activeAnalysisController = null;
   function showFeedback(message, isError = false) {
     if (!elements.feedbackBanner) return;
     elements.feedbackBanner.textContent = message;
     elements.feedbackBanner.classList.remove("hidden", "info", "error");
     elements.feedbackBanner.classList.add(isError ? "error" : "info");
   }
-
   function hideFeedback() {
     if (!elements.feedbackBanner) return;
     elements.feedbackBanner.classList.add("hidden");
   }
-
+  function setAnalysisLoading(loading) {
+    if (elements.runAnalysisBtn) {
+      elements.runAnalysisBtn.disabled = loading;
+      elements.runAnalysisBtn.textContent = loading ? "Updating..." : "Apply";
+      elements.runAnalysisBtn.textContent = loading ? "Analyzing..." : "Run Analysis";
+    }
+    elements.kpiSection?.classList.toggle("is-loading", loading);
+    elements.chartsGrid?.classList.toggle("is-loading", loading);
+  }
+  function setCrosscheckLoading(loading) {
+    if (elements.refreshCrosscheckBtn) {
+      elements.refreshCrosscheckBtn.disabled = loading;
+      elements.refreshCrosscheckBtn.textContent = loading ? "Refreshing..." : "Refresh";
+    }
+    elements.crosscheckTbody?.classList.toggle("is-loading", loading);
+  }
   function formatInt(value) {
     const num = Number(value);
     return Number.isFinite(num) ? Math.round(num).toLocaleString("en-US") : "0";
   }
-
   function formatFloat(value, digits = 2) {
     const num = Number(value);
     return Number.isFinite(num) ? num.toFixed(digits) : (0).toFixed(digits);
   }
-
   function optionalNumber(raw) {
     if (raw === null || raw === undefined) return null;
     const trimmed = String(raw).trim();
@@ -88,41 +105,35 @@
     return Number.isFinite(parsed) ? parsed : null;
   }
 
-  function syncMonthOptionsWithSeason() {
+ function syncMonthOptionsWithSeason() {
     const seasonEl = elements.seasonSelect;
     const monthEl = elements.monthSelect;
     if (!(seasonEl instanceof HTMLSelectElement) || !(monthEl instanceof HTMLSelectElement)) {
       return;
     }
-
     const seasonNum = optionalNumber(seasonEl.value);
     const prevMonth = optionalNumber(monthEl.value);
     const allowedMonths =
       seasonNum !== null && Object.prototype.hasOwnProperty.call(SEASON_MONTHS, seasonNum)
         ? SEASON_MONTHS[seasonNum]
         : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-
     monthEl.innerHTML = "";
-
     const allOpt = document.createElement("option");
     allOpt.value = "";
     allOpt.textContent = seasonNum !== null ? "All Months in Season" : "All Months";
     monthEl.appendChild(allOpt);
-
     for (const m of allowedMonths) {
       const opt = document.createElement("option");
       opt.value = String(m);
       opt.textContent = MONTH_LABELS[m];
       monthEl.appendChild(opt);
     }
-
     if (prevMonth !== null && allowedMonths.includes(prevMonth)) {
       monthEl.value = String(prevMonth);
     } else {
       monthEl.value = "";
     }
   }
-
   function collectPayload() {
     return {
       season: optionalNumber(elements.seasonSelect?.value),
@@ -136,6 +147,20 @@
     };
   }
 
+  function validatePayload(payload) {
+    if (
+      payload.hour_start !== null &&
+      payload.hour_end !== null &&
+      payload.hour_start > payload.hour_end
+    ) {
+      return "Start Hour cannot be greater than End Hour.";
+    }
+    if (payload.low_percentile >= payload.peak_percentile) {
+      return "Low Percentile must be less than Peak Percentile.";
+    }
+    return null;
+  }
+
   function updateCharts(chartsMap) {
     const chartKeys = [
       "hourly_profile",
@@ -144,16 +169,16 @@
       "workingday_split",
       "top_hours",
     ];
-    const cacheBuster = `t=${Date.now()}`;
     for (const key of chartKeys) {
       const img = document.getElementById(`chart-${key}`);
       if (!(img instanceof HTMLImageElement)) continue;
-      const baseUrl =
+      const url =
         chartsMap && typeof chartsMap[key] === "string"
           ? chartsMap[key]
           : `/api/charts/${key}.png`;
-      const sep = baseUrl.includes("?") ? "&" : "?";
-      img.src = `${baseUrl}${sep}${cacheBuster}`;
+      if (img.getAttribute("src") !== url) {
+        img.src = url;
+      }
     }
   }
 
@@ -167,7 +192,9 @@
     if (elements.datasetBadge) {
       const source = data.source || "hour.csv";
       const issuesCount = Number(data.validation_issues_count || 0);
-      elements.datasetBadge.textContent = `${source} · ${formatInt(data.record_count)} rows · ${issuesCount} log issues`;
+      const baseText = `${source} · ${formatInt(data.record_count)} rows`;
+      elements.datasetBadge.textContent =
+        issuesCount > 0 ? `${baseText} · ${issuesCount} issues` : baseText;
       elements.datasetBadge.className = "badge badge-success";
     }
 
@@ -213,9 +240,9 @@
           tr.innerHTML = `
             <td>${row.dteday ?? ""}</td>
             <td>${String(row.hr ?? 0).padStart(2, "0")}:00</td>
-            <td>${formatInt(row.cnt)}</td>
-            <td>${formatInt(row.registered)}</td>
-            <td>${formatInt(row.casual)}</td>
+            <td class="num">${formatInt(row.cnt)}</td>
+            <td class="num">${formatInt(row.registered)}</td>
+            <td class="num">${formatInt(row.casual)}</td>
           `;
           elements.anomaliesTbody.appendChild(tr);
         }
@@ -225,7 +252,7 @@
     updateCharts(data.charts);
   }
 
-function toCelsius(normalizedValue, scale = DEFAULT_TEMP_SCALE_CELSIUS) {
+  function toCelsius(normalizedValue, scale = DEFAULT_TEMP_SCALE_CELSIUS) {
     const num = Number(normalizedValue);
     return Number.isFinite(num) ? num * scale : 0;
   }
@@ -241,8 +268,7 @@ function toCelsius(normalizedValue, scale = DEFAULT_TEMP_SCALE_CELSIUS) {
       const passed = Number(report.passed_days || 0);
       const failed = Number(report.failed_days || 0);
       elements.crosscheckSummary.textContent =
-        `Checked ${checked} dates · Passed: ${passed} · Failed: ${failed} · ` +
-        `Temp tolerance: ${formatFloat(tolCelsius, 2)}°C (backend normalized: ${formatFloat(rawTol, 2)})`;
+        `${checked} dates checked · ${passed} passed · ${failed} failed · Temp tolerance: ±${formatFloat(tolCelsius, 2)}°C`;
     }
 
     if (!elements.crosscheckTbody) return;
@@ -273,14 +299,14 @@ function toCelsius(normalizedValue, scale = DEFAULT_TEMP_SCALE_CELSIUS) {
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td>${row.dteday ?? ""}</td>
-        <td>${formatInt(row.hours_present)}/24</td>
-        <td>${formatFloat(row.hourly_cnt_mean, 1)} / ${formatInt(row.hourly_cnt_max)}</td>
-        <td>${formatInt(row.hourly_cnt_sum)}</td>
-        <td>${formatInt(row.daily_cnt)}</td>
-        <td>${diffSign}</td>
-        <td title="Backend normalized: ${formatFloat(row.hourly_temp_mean, 4)}">${formatFloat(hourlyTempC, 2)}°C</td>
-        <td title="Backend normalized: ${formatFloat(row.daily_temp, 4)}">${formatFloat(dailyTempC, 2)}°C</td>
-        <td title="Backend normalized diff: ${formatFloat(row.temp_diff, 4)}">${formatFloat(tempDiffC, 2)}°C</td>
+        <td class="num">${formatInt(row.hours_present)}/24</td>
+        <td class="num">${formatFloat(row.hourly_cnt_mean, 1)} / ${formatInt(row.hourly_cnt_max)}</td>
+        <td class="num">${formatInt(row.hourly_cnt_sum)}</td>
+        <td class="num">${formatInt(row.daily_cnt)}</td>
+        <td class="num">${diffSign}</td>
+        <td class="num" title="Normalized: ${formatFloat(row.hourly_temp_mean, 4)}">${formatFloat(hourlyTempC, 2)}°C</td>
+        <td class="num" title="Normalized: ${formatFloat(row.daily_temp, 4)}">${formatFloat(dailyTempC, 2)}°C</td>
+        <td class="num" title="Normalized diff: ${formatFloat(row.temp_diff, 4)}">${formatFloat(tempDiffC, 2)}°C</td>
         <td title="${splitTooltip}">
           <span class="badge ${splitMatched ? "badge-success" : "badge-danger"}">
             ${splitMatched ? "Exact Match" : "Mismatch"}
@@ -298,12 +324,26 @@ function toCelsius(normalizedValue, scale = DEFAULT_TEMP_SCALE_CELSIUS) {
 
   async function runAnalysisRequest() {
     hideFeedback();
-    if (elements.runAnalysisBtn) elements.runAnalysisBtn.disabled = true;
+    const payload = collectPayload();
+    const validationError = validatePayload(payload);
+    if (validationError) {
+      showFeedback(validationError, true);
+      return;
+    }
+
+    if (activeAnalysisController) {
+      activeAnalysisController.abort();
+    }
+    const controller = new AbortController();
+    activeAnalysisController = controller;
+
+    setAnalysisLoading(true);
     try {
       const response = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(collectPayload()),
+        body: JSON.stringify(payload),
+        signal: controller.signal,
       });
       const data = await response.json();
       if (!response.ok || data.status === "error") {
@@ -311,10 +351,16 @@ function toCelsius(normalizedValue, scale = DEFAULT_TEMP_SCALE_CELSIUS) {
       }
       renderAnalysis(data);
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
       const msg = err instanceof Error ? err.message : String(err);
       showFeedback(msg, true);
     } finally {
-      if (elements.runAnalysisBtn) elements.runAnalysisBtn.disabled = false;
+      if (activeAnalysisController === controller) {
+        activeAnalysisController = null;
+        setAnalysisLoading(false);
+      }
     }
   }
 
@@ -325,6 +371,7 @@ function toCelsius(normalizedValue, scale = DEFAULT_TEMP_SCALE_CELSIUS) {
       elements.crosscheckDaysInput.value = String(days);
     }
 
+    setCrosscheckLoading(true);
     try {
       const response = await fetch(`/api/crosscheck?days=${days}`);
       const report = await response.json();
@@ -335,6 +382,8 @@ function toCelsius(normalizedValue, scale = DEFAULT_TEMP_SCALE_CELSIUS) {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       showFeedback(msg, true);
+    } finally {
+      setCrosscheckLoading(false);
     }
   }
 
@@ -348,6 +397,7 @@ function toCelsius(normalizedValue, scale = DEFAULT_TEMP_SCALE_CELSIUS) {
     formData.append("file", file);
 
     hideFeedback();
+    if (elements.uploadBtnLabel) elements.uploadBtnLabel.textContent = "Uploading...";
     try {
       const response = await fetch("/api/upload", {
         method: "POST",
@@ -361,12 +411,12 @@ function toCelsius(normalizedValue, scale = DEFAULT_TEMP_SCALE_CELSIUS) {
         `Loaded '${data.source}' (${formatInt(data.record_count)} valid rows, ${formatInt(data.validation_issues_count)} logged issues).`,
         false
       );
-      await runAnalysisRequest();
-      await loadCrosscheckRequest();
+      await Promise.all([runAnalysisRequest(), loadCrosscheckRequest()]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       showFeedback(msg, true);
     } finally {
+      if (elements.uploadBtnLabel) elements.uploadBtnLabel.textContent = "Upload CSV";
       input.value = "";
     }
   }
@@ -382,19 +432,76 @@ function toCelsius(normalizedValue, scale = DEFAULT_TEMP_SCALE_CELSIUS) {
     runAnalysisRequest();
   }
 
-  elements.seasonSelect?.addEventListener("change", syncMonthOptionsWithSeason);
+  function openChartLightbox(img, captionText) {
+    const dialog = elements.chartLightbox;
+    if (!(dialog instanceof HTMLDialogElement) || !(elements.lightboxImg instanceof HTMLImageElement)) {
+      return;
+    }
+    elements.lightboxImg.src = img.currentSrc || img.src;
+    elements.lightboxImg.alt = img.alt;
+    if (elements.lightboxCaption) {
+      elements.lightboxCaption.textContent = captionText || img.alt || "Chart Preview";
+    }
+    dialog.showModal();
+  }
+
+  elements.seasonSelect?.addEventListener("change", () => {
+    syncMonthOptionsWithSeason();
+    runAnalysisRequest();
+  });
+  elements.monthSelect?.addEventListener("change", runAnalysisRequest);
+  elements.workingdaySelect?.addEventListener("change", runAnalysisRequest);
+  elements.weatherSelect?.addEventListener("change", runAnalysisRequest);
+
   elements.filterForm?.addEventListener("submit", (e) => {
     e.preventDefault();
     runAnalysisRequest();
   });
+  elements.filterForm?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runAnalysisRequest();
+    }
+  });
+
   elements.runAnalysisBtn?.addEventListener("click", runAnalysisRequest);
   elements.resetFiltersBtn?.addEventListener("click", resetFilters);
   elements.csvFileInput?.addEventListener("change", handleFileUpload);
   elements.refreshCrosscheckBtn?.addEventListener("click", loadCrosscheckRequest);
+  elements.crosscheckDaysInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      loadCrosscheckRequest();
+    }
+  });
+
+  elements.chartsGrid?.addEventListener("click", (e) => {
+    const target = e.target;
+    if (!(target instanceof HTMLElement)) return;
+    const trigger = target.closest(".chart-trigger");
+    if (!trigger) return;
+    const img = trigger.querySelector("img");
+    const figure = trigger.closest("figure");
+    const caption = figure?.querySelector("figcaption")?.textContent ?? "";
+    if (img instanceof HTMLImageElement) {
+      openChartLightbox(img, caption);
+    }
+  });
+
+  elements.lightboxCloseBtn?.addEventListener("click", () => {
+    if (elements.chartLightbox instanceof HTMLDialogElement) {
+      elements.chartLightbox.close();
+    }
+  });
+
+  elements.chartLightbox?.addEventListener("click", (e) => {
+    if (e.target === elements.chartLightbox && elements.chartLightbox instanceof HTMLDialogElement) {
+      elements.chartLightbox.close();
+    }
+  });
 
   document.addEventListener("DOMContentLoaded", async () => {
     syncMonthOptionsWithSeason();
-    await runAnalysisRequest();
-    await loadCrosscheckRequest();
+    await Promise.all([runAnalysisRequest(), loadCrosscheckRequest()]);
   });
 })();
