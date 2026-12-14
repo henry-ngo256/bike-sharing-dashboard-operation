@@ -135,7 +135,7 @@ def test_csv_upload_requires_admin_login(
 
     login_page = client.get("/admin?next=upload")
     login_page_text = login_page.get_data(as_text=True)
-    assert "tài khoản admin để sử dụng tính năng tải CSV lên" in login_page_text
+    assert "Sign in with an admin account to upload a CSV file." in login_page_text
     token = _csrf_token(login_page_text)
     login = client.post(
         "/admin/login",

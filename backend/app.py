@@ -328,7 +328,7 @@ def admin_login() -> ResponseReturnValue:
             setup_required=False,
             csrf_token=_csrf_token(),
             next_action=next_action,
-            error="Phiên đăng nhập hết hạn. Hãy tải lại trang.",
+            error="Your sign-in session has expired. Please reload the page.",
         ), 400
 
     client_ip = request.remote_addr or "unknown"
@@ -340,7 +340,7 @@ def admin_login() -> ResponseReturnValue:
                     setup_required=False,
                     csrf_token=_csrf_token(),
                     next_action=next_action,
-                    error="Quá nhiều lần đăng nhập không thành công. Hãy thử lại sau 15 phút.",
+                    error="Too many failed sign-in attempts. Please try again in 15 minutes.",
                 ),
                 429,
                 {"Retry-After": "900"},
@@ -364,7 +364,7 @@ def admin_login() -> ResponseReturnValue:
             setup_required=False,
             csrf_token=_csrf_token(),
             next_action=next_action,
-            error="Tên đăng nhập hoặc mật khẩu không đúng.",
+            error="Incorrect username or password.",
         ), 401
 
     try:

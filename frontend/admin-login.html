@@ -1,39 +1,39 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Đăng nhập quản trị - Bike Sharing Dashboard</title>
+  <title>Admin Login - Bike Sharing Dashboard</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
   <main class="container admin-container">
     <section class="panel admin-login-panel">
-      <h1>Đăng nhập quản trị</h1>
+      <h1>Admin Sign In</h1>
       {% if setup_required %}
       <p class="admin-error" role="alert">
-        Chưa cấu hình tài khoản quản trị. Cần đặt <code>ADMIN_USERNAME</code>,
-        <code>ADMIN_PASSWORD</code> (ít nhất 12 ký tự) và <code>SECRET_KEY</code>
-        (ít nhất 32 ký tự), sau đó khởi động lại ứng dụng.
+        The admin account is not configured. Set <code>ADMIN_USERNAME</code>,
+        <code>ADMIN_PASSWORD</code> (at least 12 characters), and <code>SECRET_KEY</code>
+        (at least 32 characters), then restart the application.
       </p>
       {% else %}
       {% if next_action == "upload" %}
-      <p class="muted-text">Đăng nhập bằng tài khoản admin để sử dụng tính năng tải CSV lên.</p>
+      <p class="muted-text">Sign in with an admin account to upload a CSV file.</p>
       {% else %}
-      <p class="muted-text">Đăng nhập để xem nhật ký lượt truy cập và địa chỉ IP.</p>
+      <p class="muted-text">Sign in to view visit logs and IP addresses.</p>
       {% endif %}
       {% if error %}<p class="admin-error" role="alert">{{ error }}</p>{% endif %}
       <form class="admin-form" action="/admin/login" method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="next_action" value="{{ next_action }}" />
-        <label for="username">Tên đăng nhập</label>
+        <label for="username">Username</label>
         <input id="username" name="username" type="text" autocomplete="username" required />
-        <label for="password">Mật khẩu</label>
+        <label for="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required />
-        <button class="btn btn-primary" type="submit">Đăng nhập</button>
+        <button class="btn btn-primary" type="submit">Sign In</button>
       </form>
       {% endif %}
-      <a href="/" class="admin-back-link">Quay lại dashboard</a>
+      <a href="/" class="admin-back-link">Back to dashboard</a>
     </section>
   </main>
 </body>
