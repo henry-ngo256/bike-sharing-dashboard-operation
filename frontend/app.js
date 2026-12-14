@@ -540,7 +540,19 @@
     syncMonthOptionsWithSeason();
     runAnalysisRequest();
   });
-  elements.monthSelect?.addEventListener("change", runAnalysisRequest);
+  elements.monthSelect?.addEventListener("change", () => {
+    const monthNum = optionalNumber(elements.monthSelect?.value);
+    if (monthNum !== null) {
+      const seasonEntry = Object.entries(SEASON_MONTHS).find(([, months]) =>
+        months.includes(monthNum),
+      );
+      if (seasonEntry && elements.seasonSelect instanceof HTMLSelectElement) {
+        elements.seasonSelect.value = seasonEntry[0];
+        syncMonthOptionsWithSeason();
+      }
+    }
+    runAnalysisRequest();
+  });
   elements.workingdaySelect?.addEventListener("change", runAnalysisRequest);
   elements.weatherSelect?.addEventListener("change", runAnalysisRequest);
 
