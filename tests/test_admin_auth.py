@@ -121,3 +121,33 @@ def test_admin_login_is_rate_limited(
     )
     assert limited.status_code == 429
     assert limited.headers["Retry-After"] == "900"
+
+
+def test_csv_upload_requires_admin_login(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _make_client(tmp_path, monkeypatch)
+
+    unauthorized = client.post("/api/upload", data={})
+    assert unauthorized.status_code == 401
+    assert unauthorized.get_json()["message"] == "Authentication required."
+
+    login_page = client.get("/admin?next=upload")
+    login_page_text = login_page.get_data(as_text=True)
+    assert "tài khoản admin để sử dụng tính năng tải CSV lên" in login_page_text
+    token = _csrf_token(login_page_text)
+    login = client.post(
+        "/admin/login",
+        data={
+            "csrf_token": token,
+            "username": "dashboard-admin",
+            "password": "a-strong-test-password",
+            "next_action": "upload",
+        },
+    )
+    assert login.status_code == 302
+    assert login.headers["Location"].endswith("/?upload=1")
+
+    authorized_without_file = client.post("/api/upload", data={})
+    assert authorized_without_file.status_code == 400

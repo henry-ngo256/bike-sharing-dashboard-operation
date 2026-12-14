@@ -17,10 +17,15 @@
         (ít nhất 32 ký tự), sau đó khởi động lại ứng dụng.
       </p>
       {% else %}
+      {% if next_action == "upload" %}
+      <p class="muted-text">Đăng nhập bằng tài khoản admin để sử dụng tính năng tải CSV lên.</p>
+      {% else %}
       <p class="muted-text">Đăng nhập để xem nhật ký lượt truy cập và địa chỉ IP.</p>
+      {% endif %}
       {% if error %}<p class="admin-error" role="alert">{{ error }}</p>{% endif %}
       <form class="admin-form" action="/admin/login" method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="next_action" value="{{ next_action }}" />
         <label for="username">Tên đăng nhập</label>
         <input id="username" name="username" type="text" autocomplete="username" required />
         <label for="password">Mật khẩu</label>

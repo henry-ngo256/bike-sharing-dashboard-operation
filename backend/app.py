@@ -290,28 +290,36 @@ def prevent_admin_response_caching(response: Response) -> Response:
 
 
 @app.route("/", methods=["GET"])
-def index() -> Response:
+def index() -> ResponseReturnValue:
     """Serve the frontend single-page application."""
-    return send_from_directory(str(FRONTEND_DIR), "index.html")
+    return render_template(
+        "index.html",
+        admin_authenticated=_admin_authenticated(),
+    )
 
 
 @app.route("/admin", methods=["GET"])
 def admin_page() -> ResponseReturnValue:
     """Serve the private visitor log page or its login form."""
+    next_action = "upload" if request.args.get("next") == "upload" else ""
     if not _admin_is_configured():
         return render_template("admin-login.html", setup_required=True), 503
     if _admin_authenticated():
+        if next_action == "upload":
+            return redirect(url_for("index", upload="1"))
         return render_template("admin.html", csrf_token=_csrf_token())
     return render_template(
         "admin-login.html",
         setup_required=False,
         csrf_token=_csrf_token(),
+        next_action=next_action,
     )
 
 
 @app.route("/admin/login", methods=["POST"])
 def admin_login() -> ResponseReturnValue:
     """Authenticate the single admin account using configured credentials."""
+    next_action = "upload" if request.form.get("next_action") == "upload" else ""
     if not _admin_is_configured():
         return render_template("admin-login.html", setup_required=True), 503
     if not _csrf_is_valid(request.form.get("csrf_token")):
@@ -319,6 +327,7 @@ def admin_login() -> ResponseReturnValue:
             "admin-login.html",
             setup_required=False,
             csrf_token=_csrf_token(),
+            next_action=next_action,
             error="Phiên đăng nhập hết hạn. Hãy tải lại trang.",
         ), 400
 
@@ -330,6 +339,7 @@ def admin_login() -> ResponseReturnValue:
                     "admin-login.html",
                     setup_required=False,
                     csrf_token=_csrf_token(),
+                    next_action=next_action,
                     error="Quá nhiều lần đăng nhập không thành công. Hãy thử lại sau 15 phút.",
                 ),
                 429,
@@ -353,6 +363,7 @@ def admin_login() -> ResponseReturnValue:
             "admin-login.html",
             setup_required=False,
             csrf_token=_csrf_token(),
+            next_action=next_action,
             error="Tên đăng nhập hoặc mật khẩu không đúng.",
         ), 401
 
@@ -366,6 +377,8 @@ def admin_login() -> ResponseReturnValue:
     session["admin_authenticated"] = True
     session["csrf_token"] = secrets.token_urlsafe(32)
     session.permanent = True
+    if next_action == "upload":
+        return redirect(url_for("index", upload="1"))
     return redirect(url_for("admin_page"))
 
 
@@ -539,6 +552,8 @@ def crosscheck() -> Response | tuple[Response, int]:
 def upload_dataset() -> Response | tuple[Response, int]:
     """Upload a custom CSV dataset and replace the active in-memory records."""
     global _hourly_records, _validation_issues, _source_name
+    if not _admin_authenticated():
+        return jsonify({"status": "error", "message": "Authentication required."}), 401
     try:
         file = request.files.get("file")
         if file is None:

@@ -32,6 +32,7 @@
     filterForm: document.getElementById("filter-form"),
     runAnalysisBtn: document.getElementById("run-analysis-btn"),
     resetFiltersBtn: document.getElementById("reset-filters-btn"),
+    uploadControl: document.getElementById("upload-csv-control"),
     csvFileInput: document.getElementById("csv-file-input"),
     uploadBtnLabel: document.getElementById("upload-btn-label"),
     seasonSelect: document.getElementById("season-select"),
@@ -492,6 +493,10 @@
         method: "POST",
         body: formData,
       });
+      if (response.status === 401) {
+        window.location.assign("/admin?next=upload");
+        return;
+      }
       const data = await response.json();
       if (!response.ok || data.status === "error") {
         throw new Error(data.message || "CSV upload failed.");
@@ -562,6 +567,12 @@
 
   elements.runAnalysisBtn?.addEventListener("click", runAnalysisRequest);
   elements.resetFiltersBtn?.addEventListener("click", resetFilters);
+  elements.uploadControl?.addEventListener("click", (event) => {
+    if (document.body.dataset.adminAuthenticated !== "true") {
+      event.preventDefault();
+      window.location.assign("/admin?next=upload");
+    }
+  });
   elements.csvFileInput?.addEventListener("change", handleFileUpload);
   elements.refreshCrosscheckBtn?.addEventListener("click", loadCrosscheckRequest);
   elements.crosscheckDaysInput?.addEventListener("keydown", (e) => {
@@ -595,6 +606,10 @@
       elements.chartLightbox.close();
     }
   });
+
+  if (new URLSearchParams(window.location.search).get("upload") === "1") {
+    showFeedback("Đăng nhập admin thành công. Bấm Upload CSV để chọn tệp.", false);
+  }
 
   document.addEventListener("DOMContentLoaded", async () => {
     syncMonthOptionsWithSeason();
