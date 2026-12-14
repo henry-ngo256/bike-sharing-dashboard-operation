@@ -27,7 +27,6 @@
   };
 
   const elements = {
-    datasetBadge: document.getElementById("dataset-badge"),
     feedbackBanner: document.getElementById("feedback-banner"),
     filterForm: document.getElementById("filter-form"),
     runAnalysisBtn: document.getElementById("run-analysis-btn"),
@@ -254,15 +253,6 @@
     const anomalies = data.anomalies || {};
     const insights = Array.isArray(data.insights) ? data.insights : [];
     const samples = Array.isArray(anomalies.samples) ? anomalies.samples : [];
-
-    if (elements.datasetBadge) {
-      const source = data.source || "hour.csv";
-      const issuesCount = Number(data.validation_issues_count || 0);
-      const baseText = `${source} · ${formatInt(data.record_count)} rows`;
-      elements.datasetBadge.textContent =
-        issuesCount > 0 ? `${baseText} · ${issuesCount} issues` : baseText;
-      elements.datasetBadge.className = "badge badge-success";
-    }
 
     if (elements.kpiRecords) elements.kpiRecords.textContent = formatInt(data.record_count);
     if (elements.kpiTotalSub) elements.kpiTotalSub.textContent = `of ${formatInt(data.total_records)} total`;
