@@ -284,18 +284,6 @@ body {
   gap: 8px;
 }
 
-.dataset-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: var(--ink-4);
-  color: var(--ink-80);
-  font-size: 12px;
-  font-weight: 500;
-}
-
 /* Workspace Body */
 .dashboard-content {
   padding: 24px 28px 32px;

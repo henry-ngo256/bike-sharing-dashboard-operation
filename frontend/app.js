@@ -38,7 +38,6 @@
     sidebarToggleBtn: document.getElementById("sidebar-toggle-btn"),
     breadcrumbCurrent: document.getElementById("breadcrumb-current"),
     pageHeading: document.getElementById("page-heading"),
-    headerDatasetPill: document.getElementById("header-dataset-pill"),
     feedbackBanner: document.getElementById("feedback-banner"),
     filterForm: document.getElementById("filter-form"),
     runAnalysisBtn: document.getElementById("run-analysis-btn"),
@@ -432,10 +431,6 @@
     const workingdayComparison = Array.isArray(data.workingday_comparison)
       ? data.workingday_comparison
       : [];
-
-    if (elements.headerDatasetPill && data.source) {
-      elements.headerDatasetPill.textContent = String(data.source);
-    }
 
     if (elements.kpiRecords) elements.kpiRecords.textContent = formatInt(data.record_count);
     if (elements.kpiTotalSub) elements.kpiTotalSub.textContent = `of ${formatInt(data.total_records)} total`;
