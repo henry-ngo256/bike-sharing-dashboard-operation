@@ -71,8 +71,8 @@ def _load_local_env(env_path: Path) -> None:
 
 _load_local_env(ROOT_DIR / ".env")
 
-ACCESS_LOG_DB_PATH = Path(
-    os.environ.get("ACCESS_LOG_DB_PATH", str(DATA_DIR / "access_log.db"))
+LOGIN_ATTEMPTS_DB_PATH = Path(
+    os.environ.get("LOGIN_ATTEMPTS_DB_PATH", str(DATA_DIR / "login_attempts.db"))
 )
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -107,19 +107,10 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _connect_access_log() -> sqlite3.Connection:
-    """Open the SQLite access log database and ensure required tables exist."""
-    ACCESS_LOG_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(str(ACCESS_LOG_DB_PATH), timeout=10.0)
-    connection.execute(
-        """
-        CREATE TABLE IF NOT EXISTS visits (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ip_address TEXT NOT NULL,
-            visited_at TEXT NOT NULL
-        )
-        """
-    )
+def _connect_login_attempts() -> sqlite3.Connection:
+    """Open the SQLite database used to rate-limit failed admin logins."""
+    LOGIN_ATTEMPTS_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(str(LOGIN_ATTEMPTS_DB_PATH), timeout=10.0)
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS login_attempts (
@@ -131,17 +122,6 @@ def _connect_access_log() -> sqlite3.Connection:
     )
     connection.commit()
     return connection
-
-
-def _record_visit(ip_address: str) -> None:
-    """Record a dashboard page visit in the access log database."""
-    timestamp = _utc_now().isoformat()
-    with closing(_connect_access_log()) as connection:
-        with connection:
-            connection.execute(
-                "INSERT INTO visits (ip_address, visited_at) VALUES (?, ?)",
-                (ip_address, timestamp),
-            )
 
 
 def _admin_is_configured() -> bool:
@@ -186,7 +166,7 @@ def _csrf_is_valid(provided_token: str | None) -> bool:
 def _login_attempts_for_ip(ip_address: str) -> int:
     """Count recent failed admin login attempts for an IP within the rate-limit window."""
     cutoff = (_utc_now() - timedelta(minutes=LOGIN_WINDOW_MINUTES)).isoformat()
-    with closing(_connect_access_log()) as connection:
+    with closing(_connect_login_attempts()) as connection:
         with connection:
             connection.execute(
                 "DELETE FROM login_attempts WHERE attempted_at < ?",
@@ -202,7 +182,7 @@ def _login_attempts_for_ip(ip_address: str) -> int:
 def _record_failed_login(ip_address: str) -> None:
     """Log a failed admin login attempt for rate-limiting."""
     timestamp = _utc_now().isoformat()
-    with closing(_connect_access_log()) as connection:
+    with closing(_connect_login_attempts()) as connection:
         with connection:
             connection.execute(
                 "INSERT INTO login_attempts (ip_address, attempted_at) VALUES (?, ?)",
@@ -212,7 +192,7 @@ def _record_failed_login(ip_address: str) -> None:
 
 def _clear_login_attempts(ip_address: str) -> None:
     """Clear failed login attempts for an IP after successful authentication."""
-    with closing(_connect_access_log()) as connection:
+    with closing(_connect_login_attempts()) as connection:
         with connection:
             connection.execute(
                 "DELETE FROM login_attempts WHERE ip_address = ?",
@@ -301,16 +281,9 @@ def _ensure_daily_loaded(force_reload: bool = False) -> list[DailyRecord]:
     return _daily_records
 
 
-@app.before_request
-def log_dashboard_page_view() -> None:
-    """Record dashboard page views without collecting unrelated request data."""
-    if request.path == "/" and request.method == "GET":
-        _record_visit(request.remote_addr or "unknown")
-
-
 @app.after_request
 def prevent_admin_response_caching(response: Response) -> Response:
-    if request.path.startswith("/admin") or request.path.startswith("/api/admin/"):
+    if request.path.startswith("/admin"):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -326,7 +299,7 @@ def index() -> ResponseReturnValue:
 
 @app.route("/admin", methods=["GET"])
 def admin_page() -> ResponseReturnValue:
-    """Serve the private visitor log page or its login form."""
+    """Serve the admin sign-in or session page used for CSV uploads."""
     next_action = "upload" if request.args.get("next") == "upload" else ""
     if not _admin_is_configured():
         return render_template("admin-login.html", setup_required=True), 503
@@ -416,60 +389,6 @@ def admin_logout() -> ResponseReturnValue:
         return jsonify({"status": "error", "message": "Invalid CSRF token."}), 400
     session.clear()
     return redirect(url_for("admin_page"))
-
-
-@app.route("/api/admin/visits", methods=["GET", "DELETE"])
-def admin_visits() -> Response | tuple[Response, int]:
-    """List grouped dashboard visitor IPs or clear the visit history."""
-    if not _admin_authenticated():
-        return jsonify({"status": "error", "message": "Authentication required."}), 401
-    if request.method == "DELETE" and not _csrf_is_valid(
-        request.headers.get("X-CSRF-Token")
-    ):
-        return jsonify({"status": "error", "message": "Invalid CSRF token."}), 400
-
-    try:
-        with closing(_connect_access_log()) as connection:
-            with connection:
-                if request.method == "DELETE":
-                    connection.execute("DELETE FROM visits")
-                    return jsonify({"status": "ok"})
-                total_visits = connection.execute(
-                    "SELECT COUNT(*) FROM visits"
-                ).fetchone()[0]
-                unique_ips = connection.execute(
-                    "SELECT COUNT(DISTINCT ip_address) FROM visits"
-                ).fetchone()[0]
-                rows = connection.execute(
-                    """
-                    SELECT ip_address, COUNT(*) AS visit_count,
-                           MIN(visited_at) AS first_visit, MAX(visited_at) AS last_visit
-                    FROM visits
-                    GROUP BY ip_address
-                    ORDER BY last_visit DESC
-                    LIMIT 500
-                    """
-                ).fetchall()
-    except (OSError, sqlite3.Error):
-        app.logger.exception("Could not read dashboard visitor IPs")
-        return jsonify({"status": "error", "message": "Unable to read visitor logs."}), 500
-
-    return jsonify(
-        {
-            "status": "ok",
-            "total_visits": total_visits,
-            "unique_ips": unique_ips,
-            "visitors": [
-                {
-                    "ip_address": row[0],
-                    "visit_count": row[1],
-                    "first_visit": row[2],
-                    "last_visit": row[3],
-                }
-                for row in rows
-            ],
-        }
-    )
 
 
 @app.route("/api/health", methods=["GET"])

@@ -1082,12 +1082,6 @@ tbody tr:hover {
   text-align: center;
 }
 
-.visitor-privacy-notice {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-40);
-}
-
 /* Admin Pages Compatibility (SnowUI Light Style) */
 .container {
   max-width: 1100px;
@@ -1099,22 +1093,6 @@ tbody tr:hover {
   background: var(--bg-2);
   border-radius: var(--radius-block);
   padding: 24px;
-}
-
-.panel-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.panel-header h2 {
-  margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
 }
 
 .topbar {
@@ -1202,12 +1180,6 @@ tbody tr:hover {
 .admin-error {
   color: var(--danger-text);
   font-size: 13px;
-}
-
-.admin-privacy {
-  margin: 14px 0 0;
-  font-size: 12px;
-  color: var(--ink-40);
 }
 
 .muted-text {

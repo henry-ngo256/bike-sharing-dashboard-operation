@@ -20,7 +20,7 @@
       {% if next_action == "upload" %}
       <p class="muted-text">Sign in with an admin account to upload a CSV file.</p>
       {% else %}
-      <p class="muted-text">Sign in to view visit logs and IP addresses.</p>
+      <p class="muted-text">Sign in to manage admin access and upload CSV datasets.</p>
       {% endif %}
       {% if error %}<p class="admin-error" role="alert">{{ error }}</p>{% endif %}
       <form class="admin-form" action="/admin/login" method="post">
