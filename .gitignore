@@ -9,3 +9,6 @@ __pycache__/
 /outputS/visitor_access.sqlite3*
 /data/uploaded_*.csv
 *.tiff
+.env
+.env.*
+!.env.example

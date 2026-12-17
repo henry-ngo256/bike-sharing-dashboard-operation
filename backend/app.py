@@ -45,6 +45,32 @@ CHARTS_DIR = OUTPUTS_DIR / "charts"
 FRONTEND_DIR = ROOT_DIR / "frontend"
 ERROR_LOG_PATH = OUTPUTS_DIR / "validation_errors.log"
 SUMMARY_PATH = OUTPUTS_DIR / "summary.txt"
+
+
+def _load_local_env(env_path: Path) -> None:
+    """Load key=value pairs from a local .env file without overriding existing env vars."""
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if not key:
+            continue
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        os.environ.setdefault(key, value)
+
+
+_load_local_env(ROOT_DIR / ".env")
+
 ACCESS_LOG_DB_PATH = Path(
     os.environ.get("ACCESS_LOG_DB_PATH", str(DATA_DIR / "access_log.db"))
 )
@@ -602,8 +628,8 @@ def upload_dataset() -> Response | tuple[Response, int]:
 
 @app.route("/api/charts/<path:filename>", methods=["GET"])
 def serve_chart(filename: str) -> ResponseReturnValue:
-    """Serve generated chart PNG files."""
-    return send_from_directory(str(CHARTS_DIR), filename)
+    """Serve generated chart PNG files without stale caching."""
+    return send_from_directory(str(CHARTS_DIR), filename, max_age=0)
 
 
 @app.route("/api/report/summary", methods=["GET"])

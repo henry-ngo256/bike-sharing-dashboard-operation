@@ -2,7 +2,14 @@
   "use strict";
 
   const DEFAULT_TEMP_SCALE_CELSIUS = 41.0;
-  const RING_CIRCUMFERENCE = 106.8;
+
+  const TAB_TITLES = {
+    overview: "Overview",
+    hourly: "Hourly Trends",
+    weather: "Weather & Season",
+    anomalies: "Anomalies",
+    crosscheck: "Cross-Check",
+  };
 
   const MONTH_LABELS = {
     1: "January",
@@ -27,6 +34,11 @@
   };
 
   const elements = {
+    appShell: document.getElementById("app-shell"),
+    sidebarToggleBtn: document.getElementById("sidebar-toggle-btn"),
+    breadcrumbCurrent: document.getElementById("breadcrumb-current"),
+    pageHeading: document.getElementById("page-heading"),
+    headerDatasetPill: document.getElementById("header-dataset-pill"),
     feedbackBanner: document.getElementById("feedback-banner"),
     filterForm: document.getElementById("filter-form"),
     runAnalysisBtn: document.getElementById("run-analysis-btn"),
@@ -55,11 +67,9 @@
     kpiLowSub: document.getElementById("kpi-low-sub"),
     kpiAnomalyPct: document.getElementById("kpi-anomaly-pct"),
     kpiAnomalySub: document.getElementById("kpi-anomaly-sub"),
-    darkCardValue: document.getElementById("dark-card-value"),
-    ringRegistered: document.getElementById("ring-registered"),
-    ringRegValue: document.getElementById("ring-reg-value"),
-    ringCasual: document.getElementById("ring-casual"),
-    ringCasValue: document.getElementById("ring-cas-value"),
+    peakHoursList: document.getElementById("peak-hours-list"),
+    riderDonutSvg: document.getElementById("rider-donut-svg"),
+    riderDonutLegend: document.getElementById("rider-donut-legend"),
     marketTotalRides: document.getElementById("market-total-rides"),
     marketMeanBadge: document.getElementById("market-mean-badge"),
     insightsList: document.getElementById("insights-list"),
@@ -89,6 +99,10 @@
   function hideFeedback() {
     if (!elements.feedbackBanner) return;
     elements.feedbackBanner.classList.add("hidden");
+  }
+
+  function setFiltersPending(pending) {
+    elements.runAnalysisBtn?.classList.toggle("is-pending", Boolean(pending));
   }
 
   function setAnalysisLoading(loading) {
@@ -136,6 +150,10 @@
 
   function setActiveTab(tabName) {
     document.body.dataset.activeTab = tabName;
+    const label = TAB_TITLES[tabName] || "Overview";
+    if (elements.breadcrumbCurrent) elements.breadcrumbCurrent.textContent = label;
+    if (elements.pageHeading) elements.pageHeading.textContent = label;
+
     const tabButtons = document.querySelectorAll("[data-tab-btn]");
     for (const btn of tabButtons) {
       if (!(btn instanceof HTMLElement)) continue;
@@ -217,34 +235,191 @@
       "workingday_split",
       "top_hours",
     ];
+    const cacheBuster = `t=${Date.now()}`;
     for (const key of chartKeys) {
       const img = document.getElementById(`chart-${key}`);
       if (!(img instanceof HTMLImageElement)) continue;
-      const url =
+      const baseUrl =
         chartsMap && typeof chartsMap[key] === "string"
           ? chartsMap[key]
           : `/api/charts/${key}.png`;
-      if (img.getAttribute("src") !== url) {
-        img.src = url;
-      }
+      const sep = baseUrl.includes("?") ? "&" : "?";
+      img.src = `${baseUrl}${sep}${cacheBuster}`;
     }
   }
 
-  function updateRing(circleEl, pct) {
-    if (!circleEl) return;
-    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
-    const offset = RING_CIRCUMFERENCE * (1 - clamped / 100);
-    circleEl.setAttribute("stroke-dashoffset", offset.toFixed(1));
+  function renderPeakHoursList(topHours) {
+    const container = elements.peakHoursList;
+    if (!container) return;
+    container.innerHTML = "";
+
+    if (!Array.isArray(topHours) || topHours.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "empty-muted";
+      empty.textContent = "No peak hour data available.";
+      container.appendChild(empty);
+      return;
+    }
+
+    const maxMean = Math.max(...topHours.map((item) => Number(item.mean_cnt) || 0), 1);
+
+    for (const item of topHours) {
+      const meanVal = Number(item.mean_cnt) || 0;
+      const widthPct = Math.max(18, Math.min(100, (meanVal / maxMean) * 100));
+
+      const row = document.createElement("div");
+      row.className = "peak-bar-row";
+
+      const labelEl = document.createElement("span");
+      labelEl.className = "peak-hour-label";
+      labelEl.textContent = item.label || `${String(item.hour ?? 0).padStart(2, "0")}:00`;
+
+      const trackEl = document.createElement("div");
+      trackEl.className = "peak-bar-track";
+
+      const fillEl = document.createElement("div");
+      fillEl.className = "peak-bar-fill";
+      fillEl.style.width = `${widthPct.toFixed(1)}%`;
+
+      const seg1 = document.createElement("span");
+      seg1.className = "seg seg-1";
+      const seg2 = document.createElement("span");
+      seg2.className = "seg seg-2";
+      const seg3 = document.createElement("span");
+      seg3.className = "seg seg-3";
+      fillEl.append(seg1, seg2, seg3);
+      trackEl.appendChild(fillEl);
+
+      const valEl = document.createElement("span");
+      valEl.className = "peak-hour-val";
+      valEl.textContent = `${formatInt(meanVal)} /hr`;
+
+      row.append(labelEl, trackEl, valEl);
+      container.appendChild(row);
+    }
+  }
+
+  function buildDonutSegments(userSplit, workingdayComparison) {
+    const rows = Array.isArray(workingdayComparison) ? workingdayComparison : [];
+    const workday = rows.find((r) => Number(r.workingday) === 1);
+    const weekend = rows.find((r) => Number(r.workingday) === 0);
+
+    if (workday && weekend) {
+      const wdReg = (Number(workday.count) || 0) * (Number(workday.mean_registered) || 0);
+      const wdCas = (Number(workday.count) || 0) * (Number(workday.mean_casual) || 0);
+      const weReg = (Number(weekend.count) || 0) * (Number(weekend.mean_registered) || 0);
+      const weCas = (Number(weekend.count) || 0) * (Number(weekend.mean_casual) || 0);
+      const total = wdReg + wdCas + weReg + weCas;
+
+      if (total > 0) {
+        return [
+          { label: "Registered · Workday", value: wdReg, pct: (wdReg / total) * 100, color: "#1C1C1C" },
+          { label: "Registered · Weekend", value: weReg, pct: (weReg / total) * 100, color: "#33D1FF" },
+          { label: "Casual · Workday", value: wdCas, pct: (wdCas / total) * 100, color: "#71DD8C" },
+          { label: "Casual · Weekend", value: weCas, pct: (weCas / total) * 100, color: "#A0BCE8" },
+        ];
+      }
+    }
+
+    const regPct = Math.max(0, Number(userSplit.registered_pct) || 0);
+    const casPct = Math.max(0, Number(userSplit.casual_pct) || 0);
+    if (regPct + casPct <= 0) {
+      return [];
+    }
+    return [
+      { label: "Registered Riders", value: Number(userSplit.registered_total) || 0, pct: regPct, color: "#1C1C1C" },
+      { label: "Casual Riders", value: Number(userSplit.casual_total) || 0, pct: casPct, color: "#33D1FF" },
+    ];
+  }
+
+  function renderRiderDonut(userSplit, workingdayComparison) {
+    const svg = elements.riderDonutSvg;
+    const legend = elements.riderDonutLegend;
+    if (!svg || !legend) return;
+
+    svg.innerHTML = "";
+    legend.innerHTML = "";
+
+    const segments = buildDonutSegments(userSplit, workingdayComparison).filter((s) => s.pct > 0);
+    const svgNS = "http://www.w3.org/2000/svg";
+    const radius = 50;
+    const circumference = 2 * Math.PI * radius;
+
+    if (segments.length === 0) {
+      const track = document.createElementNS(svgNS, "circle");
+      track.setAttribute("cx", "70");
+      track.setAttribute("cy", "70");
+      track.setAttribute("r", String(radius));
+      track.setAttribute("fill", "none");
+      track.setAttribute("stroke", "rgba(0,0,0,0.08)");
+      track.setAttribute("stroke-width", "18");
+      svg.appendChild(track);
+
+      const li = document.createElement("li");
+      li.className = "empty-muted";
+      li.textContent = "No rider split data.";
+      legend.appendChild(li);
+      return;
+    }
+
+    const gap = segments.length > 1 ? 3.5 : 0;
+    let offsetDeg = -90;
+
+    for (const seg of segments) {
+      const sweepDeg = (seg.pct / 100) * 360;
+      const arcLen = Math.max(0, (seg.pct / 100) * circumference - gap);
+
+      const circle = document.createElementNS(svgNS, "circle");
+      circle.setAttribute("cx", "70");
+      circle.setAttribute("cy", "70");
+      circle.setAttribute("r", String(radius));
+      circle.setAttribute("fill", "none");
+      circle.setAttribute("stroke", seg.color);
+      circle.setAttribute("stroke-width", "18");
+      circle.setAttribute("stroke-linecap", "round");
+      circle.setAttribute("stroke-dasharray", `${arcLen.toFixed(2)} ${circumference.toFixed(2)}`);
+      circle.setAttribute("transform", `rotate(${offsetDeg.toFixed(2)} 70 70)`);
+      svg.appendChild(circle);
+
+      offsetDeg += sweepDeg;
+
+      const li = document.createElement("li");
+      li.className = "donut-legend-row";
+
+      const left = document.createElement("span");
+      left.className = "donut-legend-left";
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = seg.color;
+      const name = document.createElement("span");
+      name.textContent = seg.label;
+      left.append(dot, name);
+
+      const val = document.createElement("span");
+      val.className = "donut-legend-val";
+      val.textContent = `${formatFloat(seg.pct, 1)}%`;
+
+      li.append(left, val);
+      legend.appendChild(li);
+    }
   }
 
   function insightTagForText(text, idx) {
     const lower = text.toLowerCase();
-    if (lower.includes("anomaly")) return { label: "Alert", cls: "tag-peach" };
-    if (lower.includes("peak")) return { label: "Peak", cls: "tag-gold" };
-    if (lower.includes("season") || lower.includes("spring") || lower.includes("summer") || lower.includes("fall") || lower.includes("winter")) {
-      return { label: "Season", cls: "tag-teal" };
+    if (lower.includes("anomaly")) return { label: "Alert", cls: "tag-danger" };
+    if (lower.includes("peak")) return { label: "Peak", cls: "tag-orange" };
+    if (
+      lower.includes("season") ||
+      lower.includes("spring") ||
+      lower.includes("summer") ||
+      lower.includes("fall") ||
+      lower.includes("winter")
+    ) {
+      return { label: "Season", cls: "tag-green" };
     }
-    return idx % 2 === 0 ? { label: "Riders", cls: "tag-blue" } : { label: "Done", cls: "tag-teal" };
+    return idx % 2 === 0
+      ? { label: "Riders", cls: "tag-lavender" }
+      : { label: "Summary", cls: "tag-blue" };
   }
 
   function renderAnalysis(data) {
@@ -253,6 +428,14 @@
     const anomalies = data.anomalies || {};
     const insights = Array.isArray(data.insights) ? data.insights : [];
     const samples = Array.isArray(anomalies.samples) ? anomalies.samples : [];
+    const topHours = Array.isArray(data.top_hours) ? data.top_hours : [];
+    const workingdayComparison = Array.isArray(data.workingday_comparison)
+      ? data.workingday_comparison
+      : [];
+
+    if (elements.headerDatasetPill && data.source) {
+      elements.headerDatasetPill.textContent = String(data.source);
+    }
 
     if (elements.kpiRecords) elements.kpiRecords.textContent = formatInt(data.record_count);
     if (elements.kpiTotalSub) elements.kpiTotalSub.textContent = `of ${formatInt(data.total_records)} total`;
@@ -267,14 +450,11 @@
     if (elements.kpiAnomalyPct) elements.kpiAnomalyPct.textContent = `${formatFloat(anomalies.pct, 2)}%`;
     if (elements.kpiAnomalySub) elements.kpiAnomalySub.textContent = `${formatInt(anomalies.count)} hours`;
 
-    if (elements.darkCardValue) elements.darkCardValue.textContent = formatFloat(data.peak_cutoff, 0);
-    if (elements.ringRegValue) elements.ringRegValue.textContent = `${formatFloat(userSplit.registered_pct, 1)}%`;
-    if (elements.ringCasValue) elements.ringCasValue.textContent = `${formatFloat(userSplit.casual_pct, 1)}%`;
-    updateRing(elements.ringRegistered, userSplit.registered_pct);
-    updateRing(elements.ringCasual, userSplit.casual_pct);
-
     if (elements.marketTotalRides) elements.marketTotalRides.textContent = `${formatInt(overall.sum)} rides`;
     if (elements.marketMeanBadge) elements.marketMeanBadge.textContent = `${formatFloat(overall.mean, 2)} / hr avg`;
+
+    renderPeakHoursList(topHours);
+    renderRiderDonut(userSplit, workingdayComparison);
 
     if (elements.insightsList) {
       elements.insightsList.innerHTML = "";
@@ -417,6 +597,7 @@
     const controller = new AbortController();
     activeAnalysisController = controller;
 
+    setFiltersPending(false);
     setAnalysisLoading(true);
     try {
       const response = await fetch("/api/analyze", {
@@ -512,6 +693,7 @@
     if (elements.peakPctInput instanceof HTMLInputElement) elements.peakPctInput.value = "80";
     if (elements.lowPctInput instanceof HTMLInputElement) elements.lowPctInput.value = "20";
     syncMonthOptionsWithSeason();
+    setFiltersPending(false);
     hideFeedback();
     runAnalysisRequest();
   }
@@ -529,6 +711,12 @@
     dialog.showModal();
   }
 
+  elements.sidebarToggleBtn?.addEventListener("click", () => {
+    if (!elements.appShell) return;
+    const collapsed = elements.appShell.classList.toggle("sidebar-collapsed");
+    elements.sidebarToggleBtn?.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  });
+
   for (const btn of document.querySelectorAll("[data-tab-btn]")) {
     btn.addEventListener("click", () => {
       const targetTab = btn.getAttribute("data-tab-btn");
@@ -538,7 +726,7 @@
 
   elements.seasonSelect?.addEventListener("change", () => {
     syncMonthOptionsWithSeason();
-    runAnalysisRequest();
+    setFiltersPending(true);
   });
   elements.monthSelect?.addEventListener("change", () => {
     const monthNum = optionalNumber(elements.monthSelect?.value);
@@ -551,10 +739,20 @@
         syncMonthOptionsWithSeason();
       }
     }
-    runAnalysisRequest();
+    setFiltersPending(true);
   });
-  elements.workingdaySelect?.addEventListener("change", runAnalysisRequest);
-  elements.weatherSelect?.addEventListener("change", runAnalysisRequest);
+  elements.workingdaySelect?.addEventListener("change", () => setFiltersPending(true));
+  elements.weatherSelect?.addEventListener("change", () => setFiltersPending(true));
+
+  for (const inputEl of [
+    elements.hourStartInput,
+    elements.hourEndInput,
+    elements.peakPctInput,
+    elements.lowPctInput,
+  ]) {
+    inputEl?.addEventListener("input", () => setFiltersPending(true));
+    inputEl?.addEventListener("change", () => setFiltersPending(true));
+  }
 
   elements.filterForm?.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -590,8 +788,11 @@
     const trigger = target.closest(".chart-trigger");
     if (!trigger) return;
     const img = trigger.querySelector("img");
-    const card = trigger.closest(".card");
-    const caption = card?.querySelector(".card-title")?.textContent ?? "";
+    const block = trigger.closest(".block");
+    const caption =
+      block?.querySelector(".block-title")?.textContent ??
+      block?.querySelector(".block-tab.is-active")?.textContent ??
+      "";
     if (img instanceof HTMLImageElement) {
       openChartLightbox(img, caption);
     }
@@ -610,7 +811,7 @@
   });
 
   if (new URLSearchParams(window.location.search).get("upload") === "1") {
-    showFeedback("Đăng nhập admin thành công. Bấm Upload CSV để chọn tệp.", false);
+    showFeedback("Login successfully. Click Upload CSV to choose file.", false);
   }
 
   document.addEventListener("DOMContentLoaded", async () => {

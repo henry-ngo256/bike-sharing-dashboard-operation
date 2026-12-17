@@ -151,3 +151,28 @@ def test_csv_upload_requires_admin_login(
 
     authorized_without_file = client.post("/api/upload", data={})
     assert authorized_without_file.status_code == 400
+
+
+def test_load_local_env_reads_file_without_overriding_existing_env(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# Comment line\n"
+        "\n"
+        "ADMIN_USERNAME='local-admin'\n"
+        'export ADMIN_PASSWORD="a-very-strong-local-password"\n'
+        "SECRET_KEY=" + ("x" * 64) + "\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("ADMIN_USERNAME", "already-set-admin")
+    monkeypatch.delenv("ADMIN_PASSWORD", raising=False)
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+
+    app_module._load_local_env(env_file)
+
+    assert app_module.os.environ["ADMIN_USERNAME"] == "already-set-admin"
+    assert app_module.os.environ["ADMIN_PASSWORD"] == "a-very-strong-local-password"
+    assert app_module.os.environ["SECRET_KEY"] == "x" * 64
