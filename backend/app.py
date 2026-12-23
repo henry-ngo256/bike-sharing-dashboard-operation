@@ -1,13 +1,7 @@
 from __future__ import annotations
 
-import hmac
-import os
-import secrets
-import sqlite3
 import sys
 import traceback
-from contextlib import closing
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, cast
 
@@ -15,15 +9,11 @@ from flask import (
     Flask,
     Response,
     jsonify,
-    redirect,
     render_template,
     request,
     send_from_directory,
-    session,
-    url_for,
 )
 from flask.typing import ResponseReturnValue
-from werkzeug.middleware.proxy_fix import ProxyFix
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
@@ -46,159 +36,17 @@ FRONTEND_DIR = ROOT_DIR / "frontend"
 ERROR_LOG_PATH = OUTPUTS_DIR / "validation_errors.log"
 SUMMARY_PATH = OUTPUTS_DIR / "summary.txt"
 
-
-def _load_local_env(env_path: Path) -> None:
-    """Load key=value pairs from a local .env file without overriding existing env vars."""
-    if not env_path.is_file():
-        return
-    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("export "):
-            line = line[7:].strip()
-        if "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        key = key.strip()
-        value = value.strip()
-        if not key:
-            continue
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-            value = value[1:-1]
-        os.environ.setdefault(key, value)
-
-
-_load_local_env(ROOT_DIR / ".env")
-
-LOGIN_ATTEMPTS_DB_PATH = Path(
-    os.environ.get("LOGIN_ATTEMPTS_DB_PATH", str(DATA_DIR / "login_attempts.db"))
-)
-
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 CHARTS_DIR.mkdir(parents=True, exist_ok=True)
 
 app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
-app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024  # 32 MB
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
-app.config["SESSION_COOKIE_HTTPONLY"] = True
-app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-app.config["SESSION_COOKIE_SECURE"] = (
-    os.environ.get("SESSION_COOKIE_SECURE", "0") == "1"
-)
-app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=8)
 app.template_folder = str(FRONTEND_DIR)
-
-proxy_fix_x_for = int(os.environ.get("PROXY_FIX_X_FOR", "0"))
-if proxy_fix_x_for > 0:
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxy_fix_x_for, x_proto=1)  # type: ignore[method-assign]
 
 _hourly_records: list[HourlyRecord] = []
 _daily_records: list[DailyRecord] = []
 _validation_issues: list[ValidationIssue] = []
 _source_name: str = ""
 _last_analysis: dict[str, Any] | None = None
-
-LOGIN_WINDOW_MINUTES: int = 15
-
-
-def _utc_now() -> datetime:
-    """Return the current timezone-aware UTC datetime."""
-    return datetime.now(timezone.utc)
-
-
-def _connect_login_attempts() -> sqlite3.Connection:
-    """Open the SQLite database used to rate-limit failed admin logins."""
-    LOGIN_ATTEMPTS_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(str(LOGIN_ATTEMPTS_DB_PATH), timeout=10.0)
-    connection.execute(
-        """
-        CREATE TABLE IF NOT EXISTS login_attempts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ip_address TEXT NOT NULL,
-            attempted_at TEXT NOT NULL
-        )
-        """
-    )
-    connection.commit()
-    return connection
-
-
-def _admin_is_configured() -> bool:
-    """Check whether admin credentials and Flask secret key are configured."""
-    config = cast(dict[str, Any], app.config)
-    secret_key = config.get("SECRET_KEY")
-    username = os.environ.get("ADMIN_USERNAME", "")
-    password = os.environ.get("ADMIN_PASSWORD", "")
-    return bool(
-        username
-        and len(password) >= 12
-        and isinstance(secret_key, str)
-        and len(secret_key) >= 32
-    )
-
-
-def _admin_authenticated() -> bool:
-    """Return True if the current session is authenticated as admin."""
-    return bool(session.get("admin_authenticated"))
-
-
-def _csrf_token() -> str:
-    """Get or initialize the CSRF token stored in the current session."""
-    existing = session.get("csrf_token")
-    if isinstance(existing, str) and existing:
-        return existing
-    token = secrets.token_urlsafe(32)
-    session["csrf_token"] = token
-    return token
-
-
-def _csrf_is_valid(provided_token: str | None) -> bool:
-    """Validate a submitted CSRF token against the active session token."""
-    expected = session.get("csrf_token")
-    if not isinstance(expected, str) or not expected:
-        return False
-    if not provided_token:
-        return False
-    return hmac.compare_digest(expected, provided_token)
-
-
-def _login_attempts_for_ip(ip_address: str) -> int:
-    """Count recent failed admin login attempts for an IP within the rate-limit window."""
-    cutoff = (_utc_now() - timedelta(minutes=LOGIN_WINDOW_MINUTES)).isoformat()
-    with closing(_connect_login_attempts()) as connection:
-        with connection:
-            connection.execute(
-                "DELETE FROM login_attempts WHERE attempted_at < ?",
-                (cutoff,),
-            )
-            row: tuple[Any, ...] | None = connection.execute(
-                "SELECT COUNT(*) FROM login_attempts WHERE ip_address = ?",
-                (ip_address,),
-            ).fetchone()
-            return int(row[0]) if row is not None else 0
-
-
-def _record_failed_login(ip_address: str) -> None:
-    """Log a failed admin login attempt for rate-limiting."""
-    timestamp = _utc_now().isoformat()
-    with closing(_connect_login_attempts()) as connection:
-        with connection:
-            connection.execute(
-                "INSERT INTO login_attempts (ip_address, attempted_at) VALUES (?, ?)",
-                (ip_address, timestamp),
-            )
-
-
-def _clear_login_attempts(ip_address: str) -> None:
-    """Clear failed login attempts for an IP after successful authentication."""
-    with closing(_connect_login_attempts()) as connection:
-        with connection:
-            connection.execute(
-                "DELETE FROM login_attempts WHERE ip_address = ?",
-                (ip_address,),
-            )
-
 
 def _parse_optional_int(value: Any) -> int | None:
     """Parse an optional integer from JSON payload values."""
@@ -281,114 +129,10 @@ def _ensure_daily_loaded(force_reload: bool = False) -> list[DailyRecord]:
     return _daily_records
 
 
-@app.after_request
-def prevent_admin_response_caching(response: Response) -> Response:
-    if request.path.startswith("/admin"):
-        response.headers["Cache-Control"] = "no-store"
-    return response
-
-
 @app.route("/", methods=["GET"])
 def index() -> ResponseReturnValue:
     """Serve the frontend single-page application."""
-    return render_template(
-        "index.html",
-        admin_authenticated=_admin_authenticated(),
-    )
-
-
-@app.route("/admin", methods=["GET"])
-def admin_page() -> ResponseReturnValue:
-    """Serve the admin sign-in or session page used for CSV uploads."""
-    next_action = "upload" if request.args.get("next") == "upload" else ""
-    if not _admin_is_configured():
-        return render_template("admin-login.html", setup_required=True), 503
-    if _admin_authenticated():
-        if next_action == "upload":
-            return redirect(url_for("index", upload="1"))
-        return render_template("admin.html", csrf_token=_csrf_token())
-    return render_template(
-        "admin-login.html",
-        setup_required=False,
-        csrf_token=_csrf_token(),
-        next_action=next_action,
-    )
-
-
-@app.route("/admin/login", methods=["POST"])
-def admin_login() -> ResponseReturnValue:
-    """Authenticate the single admin account using configured credentials."""
-    next_action = "upload" if request.form.get("next_action") == "upload" else ""
-    if not _admin_is_configured():
-        return render_template("admin-login.html", setup_required=True), 503
-    if not _csrf_is_valid(request.form.get("csrf_token")):
-        return render_template(
-            "admin-login.html",
-            setup_required=False,
-            csrf_token=_csrf_token(),
-            next_action=next_action,
-            error="Your sign-in session has expired. Please reload the page.",
-        ), 400
-
-    client_ip = request.remote_addr or "unknown"
-    try:
-        if _login_attempts_for_ip(client_ip) >= 5:
-            return (
-                render_template(
-                    "admin-login.html",
-                    setup_required=False,
-                    csrf_token=_csrf_token(),
-                    next_action=next_action,
-                    error="Too many failed sign-in attempts. Please try again in 15 minutes.",
-                ),
-                429,
-                {"Retry-After": "900"},
-            )
-    except (OSError, sqlite3.Error):
-        app.logger.exception("Could not check admin login rate limit")
-        return jsonify({"status": "error", "message": "Login is temporarily unavailable."}), 503
-
-    username = os.environ["ADMIN_USERNAME"]
-    password = os.environ["ADMIN_PASSWORD"]
-    valid_username = hmac.compare_digest(username, request.form.get("username", ""))
-    valid_password = hmac.compare_digest(password, request.form.get("password", ""))
-    if not (valid_username and valid_password):
-        try:
-            _record_failed_login(client_ip)
-        except (OSError, sqlite3.Error):
-            app.logger.exception("Could not record failed admin login")
-            return jsonify({"status": "error", "message": "Login is temporarily unavailable."}), 503
-        return render_template(
-            "admin-login.html",
-            setup_required=False,
-            csrf_token=_csrf_token(),
-            next_action=next_action,
-            error="Incorrect username or password.",
-        ), 401
-
-    try:
-        _clear_login_attempts(client_ip)
-    except (OSError, sqlite3.Error):
-        app.logger.exception("Could not clear admin login attempts")
-        return jsonify({"status": "error", "message": "Login is temporarily unavailable."}), 503
-
-    session.clear()
-    session["admin_authenticated"] = True
-    session["csrf_token"] = secrets.token_urlsafe(32)
-    session.permanent = True
-    if next_action == "upload":
-        return redirect(url_for("index", upload="1"))
-    return redirect(url_for("admin_page"))
-
-
-@app.route("/admin/logout", methods=["POST"])
-def admin_logout() -> ResponseReturnValue:
-    if not _admin_authenticated():
-        return jsonify({"status": "error", "message": "Authentication required."}), 401
-    if not _csrf_is_valid(request.form.get("csrf_token")):
-        return jsonify({"status": "error", "message": "Invalid CSRF token."}), 400
-    session.clear()
-    return redirect(url_for("admin_page"))
+    return render_template("index.html")
 
 
 @app.route("/api/health", methods=["GET"])
@@ -493,58 +237,6 @@ def crosscheck() -> Response | tuple[Response, int]:
         return jsonify({"status": "error", "message": str(exc)}), 500
 
 
-@app.route("/api/upload", methods=["POST"])
-def upload_dataset() -> Response | tuple[Response, int]:
-    """Upload a custom CSV dataset and replace the active in-memory records."""
-    global _hourly_records, _validation_issues, _source_name
-    if not _admin_authenticated():
-        return jsonify({"status": "error", "message": "Authentication required."}), 401
-    try:
-        file = request.files.get("file")
-        if file is None:
-            return jsonify({"status": "error", "message": "No file field provided."}), 400
-
-        raw_filename: str = (file.filename or "").strip()
-        if not raw_filename:
-            return jsonify({"status": "error", "message": "Empty filename."}), 400
-        if not raw_filename.lower().endswith(".csv"):
-            return jsonify({"status": "error", "message": "Only .csv files are supported."}), 400
-
-        safe_name: str = Path(raw_filename).name
-        save_path: Path = DATA_DIR / f"uploaded_{safe_name}"
-        file.save(str(save_path))
-
-        uploaded_records: list[HourlyRecord]
-        issues: list[ValidationIssue]
-        uploaded_records, issues = load_hourly_records(save_path)
-        write_validation_log(issues, ERROR_LOG_PATH)
-
-        if not uploaded_records:
-            return jsonify(
-                {
-                    "status": "error",
-                    "message": "Uploaded CSV contains no valid bike-sharing rows.",
-                    "validation_issues_count": len(issues),
-                }
-            ), 400
-
-        _hourly_records = uploaded_records
-        _validation_issues = issues
-        _source_name = safe_name
-
-        return jsonify(
-            {
-                "status": "ok",
-                "source": safe_name,
-                "record_count": len(uploaded_records),
-                "validation_issues_count": len(issues),
-            }
-        )
-    except Exception as exc:
-        traceback.print_exc()
-        return jsonify({"status": "error", "message": str(exc)}), 500
-
-
 @app.route("/api/charts/<path:filename>", methods=["GET"])
 def serve_chart(filename: str) -> ResponseReturnValue:
     """Serve generated chart PNG files without stale caching."""
@@ -570,7 +262,6 @@ def download_error_log() -> ResponseReturnValue:
 if __name__ == "__main__":
     _ensure_hourly_loaded()
     app.run(
-        host="0.0.0.0",
-        port=int(os.environ.get("PORT", "5001")),
-        debug=os.environ.get("FLASK_DEBUG", "0") == "1",
+        host="127.0.0.1",
+        port=5001,
     )

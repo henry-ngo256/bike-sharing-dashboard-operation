@@ -42,9 +42,6 @@
     filterForm: document.getElementById("filter-form"),
     runAnalysisBtn: document.getElementById("run-analysis-btn"),
     resetFiltersBtn: document.getElementById("reset-filters-btn"),
-    uploadControl: document.getElementById("upload-csv-control"),
-    csvFileInput: document.getElementById("csv-file-input"),
-    uploadBtnLabel: document.getElementById("upload-btn-label"),
     seasonSelect: document.getElementById("season-select"),
     monthSelect: document.getElementById("month-select"),
     workingdaySelect: document.getElementById("workingday-select"),
@@ -643,44 +640,6 @@
     }
   }
 
-  async function handleFileUpload(event) {
-    const input = event.target;
-    if (!(input instanceof HTMLInputElement) || !input.files || input.files.length === 0) {
-      return;
-    }
-    const file = input.files[0];
-    const formData = new FormData();
-    formData.append("file", file);
-
-    hideFeedback();
-    if (elements.uploadBtnLabel) elements.uploadBtnLabel.textContent = "Uploading...";
-    try {
-      const response = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      });
-      if (response.status === 401) {
-        window.location.assign("/admin?next=upload");
-        return;
-      }
-      const data = await response.json();
-      if (!response.ok || data.status === "error") {
-        throw new Error(data.message || "CSV upload failed.");
-      }
-      showFeedback(
-        `Loaded '${data.source}' (${formatInt(data.record_count)} valid rows, ${formatInt(data.validation_issues_count)} logged issues).`,
-        false
-      );
-      await Promise.all([runAnalysisRequest(), loadCrosscheckRequest()]);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      showFeedback(msg, true);
-    } finally {
-      if (elements.uploadBtnLabel) elements.uploadBtnLabel.textContent = "Upload CSV";
-      input.value = "";
-    }
-  }
-
   function resetFilters() {
     if (elements.filterForm instanceof HTMLFormElement) {
       elements.filterForm.reset();
@@ -762,13 +721,6 @@
 
   elements.runAnalysisBtn?.addEventListener("click", runAnalysisRequest);
   elements.resetFiltersBtn?.addEventListener("click", resetFilters);
-  elements.uploadControl?.addEventListener("click", (event) => {
-    if (document.body.dataset.adminAuthenticated !== "true") {
-      event.preventDefault();
-      window.location.assign("/admin?next=upload");
-    }
-  });
-  elements.csvFileInput?.addEventListener("change", handleFileUpload);
   elements.refreshCrosscheckBtn?.addEventListener("click", loadCrosscheckRequest);
   elements.crosscheckDaysInput?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
@@ -804,10 +756,6 @@
       elements.chartLightbox.close();
     }
   });
-
-  if (new URLSearchParams(window.location.search).get("upload") === "1") {
-    showFeedback("Login successfully. Click Upload CSV to choose file.", false);
-  }
 
   document.addEventListener("DOMContentLoaded", async () => {
     syncMonthOptionsWithSeason();

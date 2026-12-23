@@ -6,10 +6,8 @@ __pycache__/
 /output/*
 !/output/.gitkeep
 /data/access_log.db*
-/data/login_attempts.db*
 /outputS/visitor_access.sqlite3*
 /data/uploaded_*.csv
 *.tiff
 .env
 .env.*
-!.env.example

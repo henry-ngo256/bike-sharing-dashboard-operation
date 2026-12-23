@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body data-active-tab="overview" data-admin-authenticated="{{ 'true' if admin_authenticated else 'false' }}">
+<body data-active-tab="overview">
   <div id="app-shell" class="app-shell">
     <aside class="sidebar" aria-label="Dashboard Navigation">
       <div class="sidebar-brand">
@@ -52,11 +52,6 @@
       <div class="sidebar-group">
         <span class="sidebar-label">Data &amp; Reports</span>
         <nav class="sidebar-nav">
-          <label id="upload-csv-control" class="side-link file-upload-btn" for="csv-file-input">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span id="upload-btn-label">Upload CSV</span>
-            <input id="csv-file-input" type="file" accept=".csv" class="sr-only" />
-          </label>
           <a id="download-summary-btn" class="side-link" href="/api/report/summary" download>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
             <span>Summary Report</span>
@@ -68,15 +63,6 @@
         </nav>
       </div>
 
-      <div class="sidebar-group sidebar-group--bottom">
-        <span class="sidebar-label">System</span>
-        <nav class="sidebar-nav">
-          <a class="side-link" href="/admin">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            <span>Admin Access</span>
-          </a>
-        </nav>
-      </div>
     </aside>
 
     <div class="main-shell">

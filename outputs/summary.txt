@@ -1,0 +1,14 @@
+BIKE-SHARING DEMAND ANALYSIS SUMMARY
+====================================
+Source: hour.csv
+Filtered records: 17,379 / 17,379
+Mean rentals/hour: 189.46
+Median rentals/hour: 142.00
+Registered share: 81.17%
+Casual share: 18.83%
+
+Key Insights:
+- Peak rental demand occurs at 17:00 with an average of 461.45 bikes/hour.
+- Fall shows the highest average demand (236.02 bikes/hour).
+- Registered riders account for 81.17% of total rentals (2,672,662 vs. 620,017 casual).
+- Detected 938 high-demand anomaly hours exceeding 552.22 rentals/hour.
